@@ -193,3 +193,27 @@ def test_her_answers_to_cards_are_the_decisions(monkeypatch):
     monkeypatch.setattr(app, "room_settings", {**app.room_settings, "username": "Lu"})
     d = app._sc_decisions("p")
     assert len(d) == 1 and d[0]["msg"] == 3 and d[0]["decided"] == "B：不动，只有圆圈漂" and d[0]["asked"].startswith("Team setup")
+
+
+def test_her_question_about_a_waiting_row_is_not_an_answer(monkeypatch, tmp_path):
+    """11-28: "@pm 行 94：…我不知道你需要我干什么" took row 94 off her list; the PM put it back a
+    minute later and to her the same card came back with nothing new."""
+    import scranton_said
+    b = _setup(monkeypatch, tmp_path)
+    row = b.upsert("p", "pm", ask="设计系统 linter", state="waiting_lu", who="pm", note="#250 只能 Lu 在 GitHub 点 Merge")
+    for i, text in enumerate([f"@pm 行 {row['id']}：不好意思，现在我有些回答了，有些没回答，我不知道你需要我干什么",
+                              f"@dev 行 {row['id']}：这个有什么我可以帮忙的吗？",
+                              f"> 开发工程师: @Lu 回 #1 行 {row['id']}：现在不需要你做什么。\n@dev 就跟我没什么关系，是这个意思"]):
+        m = {"id": 900 + i, "sender": "Lu", "type": "chat", "text": text}
+        app._sc_board_follow(m, "Lu", text, "p", "chat", True)
+        r = b.rows("p")[0]
+        assert r["state"] == "waiting_lu", text
+        assert f"Lu 问了（#{900 + i}）" in r["note"] and "只能 Lu 在 GitHub 点 Merge" in r["note"]
+    # A decision still answers it, also when a question follows.
+    for text in (f"@pm 行 {row['id']}：A，这样可以吗？", f"@pm 行 {row['id']}：合"):
+        b.upsert("p", "pm", id=row["id"], state="waiting_lu")
+        m = {"id": 950, "sender": "Lu", "type": "chat", "text": text}
+        app._sc_board_follow(m, "Lu", text, "p", "chat", True)
+        assert b.rows("p")[0]["state"] == "doing", text
+    assert not scranton_said.asks_back("标签再小一号") and not scranton_said.asks_back("@pm B：Duolingo")
+    assert scranton_said.asks_back("@pm 你的意思是要我合，还是你可以自己")

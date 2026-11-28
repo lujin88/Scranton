@@ -49,6 +49,23 @@ def is_question(text: str) -> bool:
     return bool(re.search(r"[?？]|吗|为什么|怎么回事|什么情况", b)) and len(b) <= 60 and not _DO_RE.search(b)
 
 
+_DECIDES_RE = re.compile(r"^\s*(?:[A-Da-d](?![A-Za-z])|[1-9][\s.、:：]|合|好|可以|行[，。！\s]|对|不对|不用|不要|同意|确认|ok\b|yes\b|no\b)", re.I)
+_ASKS_BACK_RE = re.compile(r"[?？]|吗[。！!\s]*$|不知道|没懂|不太懂|看不懂|没看懂|什么意思|你的意思|是这个意思|干什么|干嘛|为什么|怎么回事|需要我(?:做|干)")
+
+
+def asks_back(text: str) -> bool:
+    """She replied to something waiting for her, but with a question of her own, not a decision
+    (11-28: "@pm 行 94：…我不知道你需要我干什么", "@dev 行 98：这个有什么我可以帮忙的吗？"). Each of
+    these took the row off her list as answered; the teammate put it back a minute later, and to
+    her the same card "came back with nothing new". A reply that opens with a choice ("A", "合",
+    "可以") is a decision even when a question follows it."""
+    b = body_of(text)
+    b = re.sub(r"^\s*行\s*\d+\s*[:：，,]?\s*", "", b)
+    if not b or _DECIDES_RE.match(b):
+        return False
+    return bool(_ASKS_BACK_RE.search(b))
+
+
 def cited_ids(text: str) -> list[int]:
     return [int(x) for x in _ID_RE.findall(str(text or ""))]
 

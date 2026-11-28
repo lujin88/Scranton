@@ -1430,6 +1430,12 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
                 # Once she has answered, the row is the team's again: its owner is whoever keeps the
                 # row (11-19: a row with who = Lu came straight back as "yours" after she had said
                 # "这个可以删掉了"). The row keeps pointing at the team's question, not at her answer.
+                if _sc_said_mod.asks_back(text) and r.get("state") == "waiting_lu":
+                    # Her reply is a question, not a decision: the row is still hers to answer. It
+                    # stays on her list instead of leaving and coming back a minute later.
+                    board.upsert(channel, "Scranton", id=r["id"], state="waiting_lu",
+                                 note=f"Lu 问了（#{msg['id']}）：{said}｜{str(r.get('note') or '')[:120]}")
+                    continue
                 board.upsert(channel, "Scranton", id=r["id"], state="doing",
                              who=(str(r.get("by") or "") if str(r.get("by") or "").lower() not in ("", "scranton", "lu") else "pm") if hers else "",
                              note=f"Lu 回了（#{msg['id']}）：{said}")
