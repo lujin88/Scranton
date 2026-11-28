@@ -388,6 +388,7 @@ def chat_send(
                or _restate_first(sender, message, channel)
                or _first_review_gate(sender, message, channel)
                or _merge_in_batch(sender, message, choices) or _motion_needs_motion(sender, message, choices, image_path)
+               or _github_only_card(sender, message, choices)
                or _merge_card_gaps(sender, message, choices))
     if why_not:
         return why_not
@@ -1331,6 +1332,33 @@ def _merge_card_gaps(sender: str, message: str, choices) -> str:
     return (f"Not sent. A merge card tells {owner} what she is approving, in this order: what goes live, how to undo it, "
             f"what was not checked, who signed, the picture. Add on their own lines: " + " and ".join(missing)
             + ". Write what is true, not what sounds safe: an honest 没验 line is the point.")
+
+
+def _github_only_card(sender: str, message: str, choices) -> str:
+    """A PR only Lu can finish on GitHub (workflows, .claude/, AGENTS.md, 执行：) is not something she
+    can settle with 「合」 in chat. 11-27: PR #250's card offered 「A：合」, she chose it, the merge
+    script refused, and the row kept coming back to her for two days."""
+    import scranton_merges
+    owner = _owner_name()
+    text = str(message or "")
+    opts = [c for c in (choices or []) if isinstance(c, str) and c.strip()]
+    if not owner or not opts or sender.lower() in ("scranton", "system", owner.lower()):
+        return ""
+    if not _re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I):
+        return ""
+    url = scranton_merges.pr_url(text)
+    why = scranton_merges.lu_only(url) if url else ""
+    if not why:
+        return ""
+    has_merge = any(_MERGE_CHOICE_RE.match(c) for c in opts)
+    says_how = bool(_re_mod.search(r"GitHub", text, _re_mod.I) and _re_mod.search(r"Merge pull request|Approve", text))
+    if not has_merge and says_how:
+        return ""
+    return (f"Not sent. {owner} cannot settle this PR by answering here: {why}. "
+            + ("Take the 「合」 choice out. " if has_merge else "")
+            + f"Write the steps in the message: the link, then which button (「Merge pull request」 → 「Confirm merge」, "
+            f"or 「Approve」 for an 执行 PR), and that she must be signed in as herself. "
+            f"Choices are about her action, for example 「我点了」 and 「先不合」.")
 
 
 _MOTION_RE = _re_mod.compile(r"视频|动效|动画|录屏|\bvideo\b|\banimation\b|\bmp4\b", _re_mod.I)

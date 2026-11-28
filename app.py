@@ -1403,6 +1403,79 @@ def _row_ids(text: str) -> set[int]:
     return {int(n) for grp in _ROW_LIST_RE.findall(text or "") for n in _re.findall(r"\d{1,3}", grp)}
 
 
+def _sc_github_waits(row: dict) -> str:
+    """The PR link of a 等你 row that only Lu can finish on GitHub and that is still open, or ""."""
+    import scranton_merges
+    if row.get("state") != "waiting_lu":
+        return ""
+    src = [str(row.get("link") or ""), str(row.get("note") or "")]
+    try:
+        m = store.get_by_id(int(row.get("msg") or 0)) if row.get("msg") and store is not None else None
+    except Exception:
+        m = None
+    if m:
+        src.append(str(m.get("text") or ""))
+    url = scranton_merges.pr_url(" ".join(src))
+    if not url or not scranton_merges.lu_only(url):
+        return ""
+    return url if _sc_report.pr_state(url) is False else ""
+
+
+_MERGE_NUDGED: dict[str, float] = {}
+_MERGE_NUDGED_FILE = Path(__file__).parent / "data" / "merge-nudged.json"
+
+
+def _merge_nudged_load() -> None:
+    if _MERGE_NUDGED:
+        return
+    try:
+        _MERGE_NUDGED.update(json.loads(_MERGE_NUDGED_FILE.read_text("utf-8")))
+    except (OSError, ValueError):
+        pass
+
+
+def _merge_nudged_save(now: float) -> None:
+    for k in [k for k, t in _MERGE_NUDGED.items() if now - float(t) > 7 * 86400]:
+        _MERGE_NUDGED.pop(k, None)
+    try:
+        _MERGE_NUDGED_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _MERGE_NUDGED_FILE.write_text(json.dumps(_MERGE_NUDGED), "utf-8")
+    except OSError:
+        pass
+
+
+async def _sc_merge_card_tick(now: float | None = None) -> list[str]:
+    """Every 10 min: reviews all passed over two hours ago and Lu has no merge card → tell the
+    project manager once (Lu, 11-29: PR #257 sat a day with every check passed)."""
+    import mcp_bridge, scranton_merges
+    now = time.time() if now is None else now
+    cfg = (((config or {}).get("team") or {}).get("merge_cards") or {})
+    repos = [str(x).lower() for x in (cfg.get("repos") or ["LuJin-Portfolio"])]
+    lead = str(((config or {}).get("team") or {}).get("lead") or "pm")
+    sent = []
+    _merge_nudged_load()
+    for ch in room_settings.get("channels", ["general"]):
+        if _quiet_channel(ch):
+            continue
+        for it in scranton_merges.unsent_cards(store.get_recent(800, channel=ch), now, owner=mcp_bridge._owner_name(), lead=lead):
+            key = f"{it['url']}@{int(it['at'])}"
+            if key in _MERGE_NUDGED:
+                continue
+            gh_only = scranton_merges.lu_only(it["url"])
+            repo = scranton_merges.PR_RE.search(it["url"]).group(2).lower()
+            if repo not in repos and not gh_only:
+                continue                          # QA merges these itself; no card is owed
+            if _sc_report.pr_state(it["url"]) is not False:
+                continue                          # merged already, or GitHub can't be read: say nothing
+            _MERGE_NUDGED[key] = now
+            store.add("Scranton", scranton_merges.nudge_text(lead, it, gh_only), channel=ch,
+                      reply_to=it["msg"] if isinstance(it["msg"], int) else None)
+            sent.append(it["url"])
+    if sent:
+        _merge_nudged_save(now)
+    return sent
+
+
 def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: str, is_owner: bool) -> None:
     """The board keeps up by itself (Lu, 11-18: "很多东西我已经回复了，点进去并没有更新，一直在等待").
     - She answers a message a 等你 row points at (the row's message, or a #number in its note):
@@ -1430,6 +1503,13 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
                 # Once she has answered, the row is the team's again: its owner is whoever keeps the
                 # row (11-19: a row with who = Lu came straight back as "yours" after she had said
                 # "这个可以删掉了"). The row keeps pointing at the team's question, not at her answer.
+                gh = _sc_github_waits(r)
+                if gh:
+                    # Only her click on GitHub finishes this one; whatever she writes here, it stays
+                    # on her list until the PR is merged (the board tick takes merged rows off).
+                    board.upsert(channel, "Scranton", id=r["id"], state="waiting_lu",
+                                 note=f"Lu 回了（#{msg['id']}）：{said}｜还差她在 GitHub 上点：{gh}")
+                    continue
                 if _sc_said_mod.asks_back(text) and r.get("state") == "waiting_lu":
                     # Her reply is a question, not a decision: the row is still hers to answer. It
                     # stays on her list instead of leaving and coming back a minute later.
@@ -6030,6 +6110,10 @@ async def _sc_due_loop():
                 await _sc_board_tick()
             except Exception:
                 _log_rate_limited("board tick failed")
+            try:
+                await _sc_merge_card_tick()
+            except Exception:
+                _log_rate_limited("merge card tick failed")
         try:
             for h, it in _sc_due_book().overdue():
                 if _quiet_channel(it.get("channel") or ""):

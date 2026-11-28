@@ -189,3 +189,12 @@ Shipped today, none of it yet proven in real work:
 - QA 和视觉校正角色卡各加一句：main 上本来就有的问题不挡当前 PR，列出来交 PM 另开行。
 - PM 角色卡：设计师按项目分（visual：portfolio 和面试相关；visual2：Gratula、man-screen 等；低优先级先 visintern）。
 - 测试：`tests/test_first_review.py`。
+
+## 2026-11-28/29 等 Lu 的东西为什么反复出现
+
+- **她的提问不算回答**（`scranton_said.asks_back`，`_sc_board_follow`）：提到某行的回复以前一律算「答过了」。她问「我不知道你需要我干什么」也会把行拿掉，队友一分钟后又放回来。现在提问留在「等你」，备注记「Lu 问了」；以 A/合/可以 这类开头的才算决定。
+- **只能她在 GitHub 上点的 PR**（`scranton_merges.lu_only`：改 `.github/workflows/`、`.claude/`、`AGENTS.md`、`CLAUDE.md`、`.design-paths`，或标题「执行：」）：合并卡不许有「合」的选项，必须写 GitHub 和 Merge pull request / Approve（`mcp_bridge._github_only_card`）；这类行她在 Scranton 回什么都留在「等你」，直到 PR 合了（`_sc_github_waits`）。
+- **审查都过了 2 小时还没发合并卡**（`scranton_merges.unsent_cards`，`_sc_merge_card_tick`，每 10 分钟）：QA 通过且没有任何「要改」，之后没有 @Lu 的消息、PM 也没说排到几点 → 以 Scranton 名义催 PM 一次。只管 `[team.merge_cards] repos`（默认 LuJin-Portfolio）和只能 Lu 合的 PR；记录在 `data/merge-nudged.json`。
+- 文件名和标题只读地从 GitHub 取（`gh api …/pulls/N/files`），缓存 15 分钟；GitHub 读不到就什么都不拦。
+- 测试：`tests/test_merges_for_lu.py`、`tests/test_direct_delivery.py`。
+- 还没定：「Rules to confirm」停不停（11-23 之后提了 7 条，Lu 全丢了）；收工检查 74 次里 61 次带同样 8 条放行，建议关。
