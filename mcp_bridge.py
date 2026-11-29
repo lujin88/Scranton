@@ -385,6 +385,7 @@ def chat_send(
     if why_not:
         return why_not
     why_not = (_low_lane_hold(sender, message, channel, reply_id)
+               or _digest_hold(sender, message, channel, reply_id)
                or _restate_first(sender, message, channel)
                or _first_review_gate(sender, message, channel)
                or _merge_in_batch(sender, message, choices) or _motion_needs_motion(sender, message, choices, image_path)
@@ -1446,6 +1447,62 @@ def _low_lane_hold(sender: str, message: str, channel: str, reply_id) -> str:
     return (f"Not sent. #{channel} is a low-priority project: {owner} is asked about it once a day, by @{lead}, in one list. "
             f"Send this to @{lead} instead (same text and pictures, without @{owner}); it goes into today's list. "
             f"If {owner} is in the channel herself or you are answering her message, write to her as usual.")
+
+
+def _digest_next(times: list[str], now: float | None = None) -> tuple[bool, str]:
+    """(inside a list window right now?, the next list time as HH:MM)."""
+    now = time.time() if now is None else now
+    lt = time.localtime(now)
+    mins = lt.tm_hour * 60 + lt.tm_min
+    slots = sorted(int(t[:2]) * 60 + int(t[3:5]) for t in times if _re_mod.match(r"^\d\d:\d\d$", str(t)))
+    if not slots:
+        return True, ""
+    window = int((((config or {}).get("team") or {}).get("digest") or {}).get("window_minutes") or 45)
+    inside = any(0 <= mins - t0 <= window for t0 in slots)
+    nxt = next((t0 for t0 in slots if t0 > mins), slots[0])
+    return inside, f"{nxt // 60:02d}:{nxt % 60:02d}"
+
+
+def _digest_hold(sender: str, message: str, channel: str, reply_id, now: float | None = None) -> str:
+    """[team.digest] (Lu, 11-29): outside the interview projects she is asked twice a day, in one
+    list. On 11-27/28 the project manager @-ed her 53 times in two days; she answered after seven
+    hours on average, so most of those pings only stacked up. While she is in the channel herself,
+    or the message answers hers, or it opens with 「急：」, it goes through."""
+    cfg = ((config or {}).get("team") or {}).get("digest") or {}
+    times = cfg.get("times") or []
+    owner = _owner_name()
+    base = _re_mod.sub(r"-\d+$", "", str(sender or "").lower())
+    if not times or not owner or base in ("scranton", "system", owner.lower()):
+        return ""
+    if channel.startswith("dm-") or channel in [str(c) for c in (cfg.get("except_channels") or [])]:
+        return ""
+    text = str(message or "")
+    if not _re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I):
+        return ""
+    if _re_mod.match(r"^\s*(?:@[\w-]+[\s,，、]*)*急[:：]", text):
+        return ""
+    if reply_id is not None:
+        try:
+            if str((store.get_by_id(reply_id) or {}).get("sender") or "").lower() == owner.lower():
+                return ""
+        except Exception:
+            return ""
+    if _owner_spoke(channel):
+        return ""
+    inside, nxt = _digest_next(times, now)
+    if inside:
+        return ""
+    lead = str(((config or {}).get("team") or {}).get("lead") or "pm").lower()
+    slots = " and ".join(str(t) for t in times)
+    if base == lead:
+        return (f"Not sent. Outside the interview projects {owner} is asked twice a day, at {slots}, in one list (next: {nxt}). "
+                f"Keep this for that list: set the board row to 等你 with the question in its note so nothing is lost. "
+                f"If something breaks or a deadline falls before {nxt}, open the message with 「急：」 and say why in that line. "
+                f"When she is in this channel herself or you are answering her message, write as usual.")
+    return (f"Not sent. In #{channel} {owner} is asked twice a day ({slots}), by @{lead}, in one list. "
+            f"Send this to @{lead} instead (same text and pictures, without @{owner}). "
+            f"If she is in the channel herself or you are answering her message, write to her as usual; "
+            f"a result she asked for goes on her list by itself when you post it with the picture and 「行 N」.")
 
 
 def _pr_key(text: str) -> tuple[str, str] | None:

@@ -5469,18 +5469,51 @@ def sc_lead_move(sender: str, who: str, app_key: str, said_id: int) -> str:
     if until <= time.time():
         until = time.time() + 7 * 86400
     st = _sc_qa()
-    st.moved.pop(who, None)
     if not _event_loop:
         return "Error: not ready, try again in a moment."
+    prev = st.moved.get(who)
+    if prev and (prev.get("provider") or "") == app_key:
+        # Back to where it came from is "put it back", not a second move. 11-28 00:16: the PM undid
+        # a move this way; the second move recorded Claude as the teammate's own app, and at the
+        # "reset" 26 hours later four Gemini teammates were "restored" to Claude and stopped working.
+        st.moved.pop(who, None); st.save()
+        fut = asyncio.run_coroutine_threadsafe(
+            _sc_qa_put_back(who, prev, str(m.get("channel") or "general"), f"Lu #{m['id']} 说的，换回原来的应用。"), _event_loop)
+        try:
+            fut.result(timeout=20)
+        except Exception:
+            return "Error: could not switch it back; say so in the channel and ask the owner to pick the app in Settings → Agents."
+        return (f"Done: {who} is back on {_sc_qask.APP_NAMES.get(app_key, app_key)}, with the model it had before, "
+                f"and is restarting. Give it its task again.")
+    st.moved.pop(who, None)
     fut = asyncio.run_coroutine_threadsafe(
         _sc_qa_move(who, app_key, until, str(m.get("channel") or "general"), f"Lu #{m['id']} 说的"), _event_loop)
     try:
         ok = fut.result(timeout=20)
     except Exception:
         ok = False
+    if ok and prev and who in st.moved:
+        # moved on to a third app: "home" stays what it was before the first move
+        st.moved[who].update({k: prev.get(k) or "" for k in ("provider", "model", "effort")})
+        st.save()
     return (f"Done: {who} now runs on {_sc_qask.APP_NAMES.get(app_key, app_key)} and is restarting; it goes back on "
             f"{time.strftime('%m-%d %H:%M', time.localtime(until))} unless she changes it. Give it its task again.") if ok else \
         "Error: could not switch. Tell the owner; she can change it in Settings → Agents."
+
+
+async def _sc_qa_put_back(base: str, rec: dict, channel: str, text: str) -> None:
+    """Run a moved teammate on the app, model and thinking level it had before the move."""
+    try:
+        _sc_team.set_override(base, "provider", rec.get("provider") or "claude", config)
+        if rec.get("model"):
+            _sc_team.set_override(base, "model", rec["model"], config)
+        if rec.get("effort"):
+            _sc_team.set_override(base, "effort", rec["effort"], config)
+    except ValueError:
+        pass
+    store.add(base, text, channel=channel, metadata=_AUTO_NOTE)
+    await broadcast_team_changed()
+    asyncio.create_task(_sc_restart_quiet(base))
 
 
 async def _sc_qa_tick(now: float | None = None) -> None:
@@ -5495,17 +5528,7 @@ async def _sc_qa_tick(now: float | None = None) -> None:
         st.moved.pop(base, None); changed = True
         if base not in (config or {}).get("agents", {}):
             continue
-        try:
-            _sc_team.set_override(base, "provider", rec.get("provider") or "claude", config)
-            if rec.get("model"):
-                _sc_team.set_override(base, "model", rec["model"], config)
-            if rec.get("effort"):
-                _sc_team.set_override(base, "effort", rec["effort"], config)
-        except ValueError:
-            pass
-        store.add(base, "额度重置了，换回原来的应用。", channel=_pm_channel(), metadata=_AUTO_NOTE)
-        await broadcast_team_changed()
-        asyncio.create_task(_sc_restart_quiet(base))
+        await _sc_qa_put_back(base, rec, _pm_channel(), "额度重置了，换回原来的应用。")
     for p, a in list(st.approved.items()):
         if now >= float(a.get("until") or 0):
             st.approved.pop(p, None); changed = True

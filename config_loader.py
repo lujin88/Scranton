@@ -180,6 +180,12 @@ def load_config(root: Path | None = None) -> dict:
                 if vals.get("command") and vals["command"] != config["agents"][name].get("command"):
                     for k in [k for k in config["agents"][name] if k.startswith("mcp_")]:
                         del config["agents"][name][k]
+                    # ...and the model and thinking level in config.toml belong to the old app too.
+                    # 11-29 02:00: four Gemini teammates were set to Claude with no model saved; the
+                    # next start handed Claude "gemini-4-argon" and all four sat dead for 20 hours.
+                    for k in ("model", "effort"):
+                        if k not in vals:
+                            config["agents"][name].pop(k, None)
                 for key in ("model", "permissions", "autostart", "label", "role", "avatar", "command", "effort"):
                     if key in vals:
                         config["agents"][name][key] = vals[key]

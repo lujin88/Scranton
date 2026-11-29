@@ -81,6 +81,15 @@ pm = ["handoff", "to-questionnaire"]
 harness = ["writing-for-agents", "retro", "learn-taste"]
 research = ["research"]
 
+[team.digest]
+# Lu, 11-29: outside the interview projects she is asked twice a day, in one list from the project
+# manager. In every other channel an @Lu outside these times is held (the PM keeps it for the next
+# list, anyone else gives it to the PM), unless she is in the channel herself, the message answers
+# hers, or it opens with 「急：」.
+times = ["09:00", "18:00"]
+window_minutes = 45
+except_channels = ["lu-portfolio", "client-advisory-html", "client-advisory-slid", "eon-slide", "general", "scranton-feedback"]
+
 [team.first_review]
 # A PR goes to this teammate before QA. Someone other than QA, the reviewer or the project manager
 # who sends a PR to @qa is told to send it to the reviewer first, unless the reviewer already
@@ -158,6 +167,21 @@ daily_at = "18:00"
 to = ["pm"]
 channel = "dm-pm"
 text = "低优先级项目（lumin-sotry-telling、ai-pet、agent-monitor、contour-slide）今天攒下的、要 Lu 定或要 Lu 看的事：合成一条发给 Lu，每件一行、带图，选项写成 A/B。合并审批不放进这条，每个 PR 仍单独发一张卡。今天没有要她定的就不发，也不用回这条。这四个项目平时不 @Lu，除非她自己在那个频道里说话。"
+
+# [team.digest]: the two lists. Everything outside the interview projects that needs Lu goes here.
+[[team.schedules]]
+id = "lu-list-0900"
+daily_at = "09:00"
+to = ["pm"]
+channel = "dm-pm"
+text = "09:00 的清单：面试相关项目（lu-portfolio、client-advisory、eon-slide）以外，所有项目里攒下的要 Lu 定或要 Lu 看的事，合成一条在这里发给 Lu。每件一行：哪个项目哪一行、两句背景、A/B 选项（你倾向的放第一个），带图。最多 7 件，其余写数量。只能她在 GitHub 上点的 PR 写清链接和点哪里。没有要她定的就不发，也不用回这条。这些项目的频道里平时不 @Lu，除非她自己在那里说话，或者真的急（开头写「急：」并写原因）。"
+
+[[team.schedules]]
+id = "lu-list-1800"
+daily_at = "18:00"
+to = ["pm"]
+channel = "dm-pm"
+text = "18:00 的清单：和 09:00 那条一样的规则，把今天白天攒下的、要 Lu 定或要 Lu 看的事（面试相关项目以外）合成一条在这里发给 Lu。低优先级项目的那条并进这一条，不另发。没有就不发。"
 
 # Daily plan and summary from the PM. Lu can turn both off in Settings → Profile.
 [[team.schedules]]

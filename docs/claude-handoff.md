@@ -198,3 +198,10 @@ Shipped today, none of it yet proven in real work:
 - 文件名和标题只读地从 GitHub 取（`gh api …/pulls/N/files`），缓存 15 分钟；GitHub 读不到就什么都不拦。
 - 测试：`tests/test_merges_for_lu.py`、`tests/test_direct_delivery.py`。
 - 还没定：「Rules to confirm」停不停（11-23 之后提了 7 条，Lu 全丢了）；收工检查 74 次里 61 次带同样 8 条放行，建议关。
+
+## 2026-11-29 晚
+
+- **回复后还挂在 Activity**：她回了一行 → 队友十几分钟后带图交结果但没 @ 她 → 行一直是「在做 · Lu 回了…」，4 小时后以 No update 挂出来。`_sc_back_to_her`：她答过的行，之后带图、点名「行 N」的结果自动回到「等你」，不提醒她。PM 说「明早发」对合并卡催办只管 12 小时（`HOLD_HOURS`）。
+- **四个 Gemini 队友 11-29 02:00 起全停**：11-28 00:13 PM 按 Lu 的话把它们换到 Claude，00:16 又「换回 Gemini」。第二次被当成新的一次搬家，把 Claude 记成了老家；02:00「额度重置换回原来的应用」把它们设成 Claude，teammates.json 里只有 `command: claude` 没有 model，config.toml 的 gemini 模型名就交给了 Claude。修：`sc_lead_move` 搬回老家就是放回去（`_sc_qa_put_back`，模型和思考深度一起恢复），搬去第三个应用保留第一次的老家；`config_loader` 里换了应用又没存 model 的，不再沿用 config.toml 里旧应用的 model 和 effort。线上已手动把四个人设回 Gemini（gemdev 用 Neon）。
+- **一天找 Lu 两次**（`[team.digest]`，`mcp_bridge._digest_hold`）：lu-portfolio、client-advisory、eon-slide、general、scranton-feedback 以外的频道，09:00 和 18:00 之后 45 分钟以外 @Lu 发不出去（PM 攒到下一次，别人交给 PM）；她一小时内在频道里说过话、回她的消息、开头「急：」的照发。两条清单在 #dm-pm（`lu-list-0900`、`lu-list-1800`）。旧的 `low-priority-list` 还在，Lu 可在设置里删。
+- 测试：`tests/test_digest_and_app_switch.py`。
