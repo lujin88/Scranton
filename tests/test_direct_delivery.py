@@ -217,3 +217,32 @@ def test_her_question_about_a_waiting_row_is_not_an_answer(monkeypatch, tmp_path
         assert b.rows("p")[0]["state"] == "doing", text
     assert not scranton_said.asks_back("标签再小一号") and not scranton_said.asks_back("@pm B：Duolingo")
     assert scranton_said.asks_back("@pm 你的意思是要我合，还是你可以自己")
+
+
+def test_result_posted_after_her_answer_goes_back_to_her_without_a_ping(monkeypatch, tmp_path):
+    """11-28: she answered row 12 at 22:33; visual posted v10 with pictures at 22:44 as "行 12 已出
+    v10：…", not @-ing her at night. The row stayed 在做 · "Lu 回了…" and showed as "No update"."""
+    b = _setup(monkeypatch, tmp_path)
+    row = b.upsert("p", "pm", ask="BMW 整页按 v13 落版", state="waiting_lu", who="visual", msg=40)
+    ans = {"id": 41, "sender": "Lu", "type": "chat", "text": f"@visual 行 {row['id']}：最后一张手机有点 boring，看看参考"}
+    app._sc_board_follow(ans, "Lu", ans["text"], "p", "chat", True)
+    assert b.rows("p")[0]["state"] == "doing"
+    ack = {"id": 42, "sender": "visual", "type": "chat", "text": f"行 {row['id']} 收到，先找参考。", "attachments": PIC}
+    app._sc_board_follow(ack, "visual", ack["text"], "p", "chat", False)
+    going = {"id": 43, "sender": "visual", "type": "chat", "text": f"行 {row['id']}：参考找到了，接着做，23:30 交。", "attachments": PIC}
+    app._sc_board_follow(going, "visual", going["text"], "p", "chat", False)
+    words = {"id": 44, "sender": "visual", "type": "chat", "text": f"行 {row['id']} 已出 v10，稍后贴图。"}
+    app._sc_board_follow(words, "visual", words["text"], "p", "chat", False)
+    assert b.rows("p")[0]["state"] == "doing"                     # none of these is the result
+    done = {"id": 45, "sender": "visual", "type": "chat", "text": f"行 {row['id']} 已出 v10：参考 VanMoof，改前｜改后见图。", "attachments": PIC}
+    app._sc_board_follow(done, "visual", done["text"], "p", "chat", False)
+    r = b.rows("p")[0]
+    assert r["state"] == "waiting_lu" and r["msg"] == 45 and "visual 按她的回复改好了（#45）" in r["note"]
+
+
+def test_a_picture_naming_a_row_she_did_not_answer_changes_nothing(monkeypatch, tmp_path):
+    b = _setup(monkeypatch, tmp_path)
+    row = b.upsert("p", "pm", ask="别的事", state="doing", who="dev", note="dev 在做")
+    m = {"id": 60, "sender": "dev", "type": "chat", "text": f"行 {row['id']} 做到一半的截图。", "attachments": PIC}
+    app._sc_board_follow(m, "dev", m["text"], "p", "chat", False)
+    assert b.rows("p")[0]["state"] == "doing"

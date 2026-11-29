@@ -17,6 +17,7 @@ import time
 PR_RE = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)")
 LU_ONLY_PATH = re.compile(r"^\.github/workflows/|^\.claude/|(?:^|/)AGENTS\.md$|(?:^|/)CLAUDE\.md$|^\.design-paths$")
 WAIT_HOURS = 2.0
+HOLD_HOURS = 12.0     # the project manager saying when the card will go holds the nudge this long
 LOOK_BACK_DAYS = 3
 _files: dict[str, tuple[float, list[str]]] = {}
 
@@ -102,8 +103,10 @@ def unsent_cards(msgs: list[dict], now: float, owner: str = "Lu", lead: str = "p
         last = p["last"]
         if not last.get("QA") or not all(last.values()):
             continue                                   # QA has not passed, or something is still 要改
-        if p["card"] >= p["at"] or p["held"] >= p["at"]:
+        if p["card"] >= p["at"]:
             continue
+        if p["held"] >= p["at"] and now - p["held"] < HOLD_HOURS * 3600:
+            continue                                   # "明早 08:00 发" buys half a day, not for ever
         hours = (now - p["at"]) / 3600
         if hours >= WAIT_HOURS:
             out.append({"url": url, "number": PR_RE.search(url).group(3), "at": p["at"], "msg": p["msg"], "hours": hours})

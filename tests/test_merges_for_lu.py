@@ -61,8 +61,10 @@ def test_all_reviews_passed_and_no_card_for_two_hours():
     assert [g["number"] for g in got] == ["257"] and got[0]["msg"] == 3 and 23 < got[0]["hours"] < 25
     assert "还没给 Lu 发合并卡" in M.nudge_text("pm", got[0], "") and "不给「合」的选项" in M.nudge_text("pm", got[0], "only Lu")
     assert M.unsent_cards(base + [_m(4, "pm", f"@Lu 行 98 合并卡｜{U257}", 23)], NOW) == []          # the card went out
-    assert M.unsent_cards(base + [_m(4, "pm", f"#257 先不合，排进明早 08:00 的清单｜{U257}", 23)], NOW) == []   # PM said when
+    assert M.unsent_cards(base + [_m(4, "pm", f"#257 先不合，排进明早 08:00 的清单｜{U257}", 5)], NOW) == []    # PM said when
     assert M.unsent_cards(base + [_m(4, "visualqa", f"#257 视觉要改 aaa｜{U257}", 1)], NOW) == []    # something came back
+    stale = [_m(1, "qa", f"#257 QA 通过 192d231｜{U257}", 40), _m(4, "pm", f"#257 明早 08:00 后发合并卡｜{U257}", 39)]
+    assert len(M.unsent_cards(stale, NOW)) == 1                                                     # "明早" does not hold for ever
     assert M.unsent_cards(base[:1], NOW) == []                                                      # QA has not passed
     assert M.unsent_cards([_m(2, "qa", f"QA 通过｜{U257}", 1)], NOW) == []                           # under two hours
     late = base + [_m(9, "dev", f"@Lu 回 #1 行 98：现在不需要你做什么｜{U257}", 30)]                 # said before the passes: no card

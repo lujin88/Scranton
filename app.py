@@ -1476,6 +1476,32 @@ async def _sc_merge_card_tick(now: float | None = None) -> list[str]:
     return sent
 
 
+def _sc_back_to_her(board, msg: dict, sender: str, text: str, channel: str) -> bool:
+    """She answered a row; the teammate did what she said and posted the result with a picture,
+    naming the row but not @-ing her (often on purpose, at night). The row stayed 在做 with the
+    note "Lu 回了（#…）：<her words>", and four hours later Activity showed it as "No update" with
+    her own answer on it: to her, "I replied and it is still there" (11-28 22:30 to 11-29: rows
+    12, 88, 86 in #lu-portfolio, each delivered within 15 minutes). The result is hers to look at:
+    the row goes back to 等你 and points at the result. Nobody is pinged."""
+    if not msg.get("attachments") or ((msg.get("metadata") or {}).get("choices")):
+        return False
+    import mcp_bridge
+    if mcp_bridge.STILL_GOING_RE.search(text or ""):
+        return False
+    lead = _LEAD_RE.match(text or "")
+    body = (text or "")[len(lead.group(0)):] if lead else (text or "")
+    if _ACK_RE.match(body):
+        return False
+    ids = _row_ids(_re.split(r"[：:。\n]", body, maxsplit=1)[0][:40])
+    done = False
+    for r in board.rows(channel):
+        if int(r.get("id") or 0) in ids and r.get("state") == "doing" and str(r.get("note") or "").startswith("Lu 回了"):
+            board.upsert(channel, "Scranton", id=r["id"], state="waiting_lu", msg=msg["id"],
+                         note=f"{sender} 按她的回复改好了（#{msg['id']}），等她看｜{str(r.get('note') or '')[:80]}")
+            done = True
+    return done
+
+
 def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: str, is_owner: bool) -> None:
     """The board keeps up by itself (Lu, 11-18: "很多东西我已经回复了，点进去并没有更新，一直在等待").
     - She answers a message a 等你 row points at (the row's message, or a #number in its note):
@@ -1519,6 +1545,8 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
                 board.upsert(channel, "Scranton", id=r["id"], state="doing",
                              who=(str(r.get("by") or "") if str(r.get("by") or "").lower() not in ("", "scranton", "lu") else "pm") if hers else "",
                              note=f"Lu 回了（#{msg['id']}）：{said}")
+    elif _sc_back_to_her(board, msg, sender, text, channel):
+        return
     elif _is_delivery(msg):
         lead = _LEAD_RE.match(text or "")
         owner = _re.escape(str(room_settings.get("username") or "Lu"))
