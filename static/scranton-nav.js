@@ -187,7 +187,8 @@
         const last = String(m.text || '').trim().split('\n').filter((l) => l.trim()).pop() || '';
         return !/[?？]\s*$|吗[。 ]?$/.test(last.trim());
     };
-    const leadOf = (text) => (/^\s*(?:@[\w-]+[\s,，、]*)+/.exec(String(text || '')) || [''])[0];
+    // A message without a picture opens with 「无图：<why>。」, so the @ comes after that clause.
+    const leadOf = (text) => (/^\s*(?:无图[:：][^。\n@]{0,40}。\s*)?(?:@[\w-]+[\s,，、]*)+/.exec(String(text || '')) || [''])[0];
 
     function mentionsMe(text) {
         const name = me().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

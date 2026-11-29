@@ -1375,7 +1375,10 @@ def _is_card(msg: dict | None) -> bool:
     return bool(msg and (msg.get("type") == "decision" or ((msg.get("metadata") or {}).get("choices") or [])))
 
 
-_LEAD_RE = _re.compile(r"^\s*(?:@[\w-]+[\s,，、]*)+")
+# A message with no picture has to open with 「无图：<why>。」 (the picture check), so the @ that
+# says who it is for comes after that clause: "无图：文案稿。@Lu 行 2 …要你给 4 样东西". 11-29: that
+# reply was not seen as addressed to her, so the four things asked of her never reached Activity.
+_LEAD_RE = _re.compile(r"^\s*(?:无图[:：][^。\n@]{0,40}。\s*)?(?:@[\w-]+[\s,，、]*)+")
 
 
 def _is_delivery(msg: dict | None) -> bool:
@@ -1476,6 +1479,35 @@ async def _sc_merge_card_tick(now: float | None = None) -> list[str]:
     return sent
 
 
+_WANTS_HER_RE = _re.compile(r"要你|需要你|请你|等你|你给|你提供|你来定|你定|你选|你确认|你点|你合|由你")
+_NOT_HER_RE = _re.compile(r"不需要你|不用你|不要你|你不用|你什么都不用|跟你没关系|和你没关系|不用等你")
+
+
+def _sc_answer_to_her(board, msg: dict, sender: str, text: str, channel: str) -> bool:
+    """She asked about a row ("行 2：有什么需要我做的吗？"); a teammate answers in that thread. If the
+    answer asks something of her ("要你给 4 样东西才能上线") the row is hers: 等你, pointing at the
+    answer. If it asks nothing ("现在不需要你做什么") the row keeps its state and only notes the
+    answer, so no card comes up for a reply that wants nothing from her."""
+    rid = msg.get("reply_to")
+    if not isinstance(rid, int):
+        return False
+    done = False
+    for r in board.rows(channel):
+        note = str(r.get("note") or "")
+        if not note.startswith(f"Lu 问了（#{rid}）"):
+            continue
+        rest = note.split("｜", 1)[1] if "｜" in note else ""
+        wants = bool(_WANTS_HER_RE.search(text or "")) and not _NOT_HER_RE.search(text or "")
+        if wants:
+            board.upsert(channel, "Scranton", id=r["id"], state="waiting_lu", msg=msg["id"],
+                         note=f"{sender} 回了她的提问，要她做事（#{msg['id']}）｜{rest[:100]}")
+        else:
+            board.upsert(channel, "Scranton", id=r["id"], state=r.get("state") or "doing",
+                         note=f"{sender} 回了她的提问（#{msg['id']}），不用她做事｜{rest[:100]}")
+        done = True
+    return done
+
+
 def _sc_back_to_her(board, msg: dict, sender: str, text: str, channel: str) -> bool:
     """She answered a row; the teammate did what she said and posted the result with a picture,
     naming the row but not @-ing her (often on purpose, at night). The row stayed 在做 with the
@@ -1525,7 +1557,8 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
             hers = str(r.get("who") or "").lower() in (str(room_settings.get("username") or "Lu").lower(), "lu")
             # naming the row answers it whatever it said before, also a row she was doing herself
             if hit and (r.get("state") in (("waiting_lu", "blocked") if by_name else ("waiting_lu",))
-                        or (by_name and hers and r.get("state") != "live")):
+                        or (by_name and hers and r.get("state") != "live")
+                        or (by_name and r.get("state") != "live" and _sc_said_mod.asks_back(text))):
                 # Once she has answered, the row is the team's again: its owner is whoever keeps the
                 # row (11-19: a row with who = Lu came straight back as "yours" after she had said
                 # "这个可以删掉了"). The row keeps pointing at the team's question, not at her answer.
@@ -1536,16 +1569,18 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
                     board.upsert(channel, "Scranton", id=r["id"], state="waiting_lu",
                                  note=f"Lu 回了（#{msg['id']}）：{said}｜还差她在 GitHub 上点：{gh}")
                     continue
-                if _sc_said_mod.asks_back(text) and r.get("state") == "waiting_lu":
-                    # Her reply is a question, not a decision: the row is still hers to answer. It
-                    # stays on her list instead of leaving and coming back a minute later.
-                    board.upsert(channel, "Scranton", id=r["id"], state="waiting_lu",
-                                 note=f"Lu 问了（#{msg['id']}）：{said}｜{str(r.get('note') or '')[:120]}")
+                if _sc_said_mod.asks_back(text):
+                    # Her reply is a question, not a decision. A row waiting for her stays on her
+                    # list; a stuck or running row stays what it was (11-29: "@copy 行 2：有什么需要
+                    # 我做的吗？" turned a blocked row into 在做 · "Lu 回了"). Whoever answers her
+                    # decides what happens next: see _sc_answer_to_her.
+                    board.upsert(channel, "Scranton", id=r["id"], state=r.get("state") or "waiting_lu",
+                                 note=f"Lu 问了（#{msg['id']}）：{said}｜{_re.sub(r'^Lu 问了（#[0-9]+）：[^｜]*｜', '', str(r.get('note') or ''))[:120]}")
                     continue
                 board.upsert(channel, "Scranton", id=r["id"], state="doing",
                              who=(str(r.get("by") or "") if str(r.get("by") or "").lower() not in ("", "scranton", "lu") else "pm") if hers else "",
                              note=f"Lu 回了（#{msg['id']}）：{said}")
-    elif _sc_back_to_her(board, msg, sender, text, channel):
+    elif _sc_answer_to_her(board, msg, sender, text, channel) or _sc_back_to_her(board, msg, sender, text, channel):
         return
     elif _is_delivery(msg):
         lead = _LEAD_RE.match(text or "")

@@ -246,3 +246,37 @@ def test_a_picture_naming_a_row_she_did_not_answer_changes_nothing(monkeypatch, 
     m = {"id": 60, "sender": "dev", "type": "chat", "text": f"行 {row['id']} 做到一半的截图。", "attachments": PIC}
     app._sc_board_follow(m, "dev", m["text"], "p", "chat", False)
     assert b.rows("p")[0]["state"] == "doing"
+
+
+def test_her_question_on_a_stuck_row_and_the_answer_that_asks_her_for_things(monkeypatch, tmp_path):
+    """11-29 ai-pet row 2: blocked. "@copy 行 2：有什么需要我做的吗？" made it 在做 · "Lu 回了"; copy's
+    answer "无图：文案稿。@Lu 行 2 …要你给 4 样东西才能上线" reached nothing."""
+    b = _setup(monkeypatch, tmp_path)
+    row = b.upsert("ai-pet", "pm", ask="家长告知＋勾选文案", state="blocked", who="copy", note="缺运营方名字+邮箱")
+    q = {"id": 26891, "sender": "Lu", "type": "chat", "text": f"@copy 行 {row['id']}：有什么需要我做的吗？"}
+    app._sc_board_follow(q, "Lu", q["text"], "ai-pet", "chat", True)
+    r = b.rows("ai-pet")[0]
+    assert r["state"] == "blocked" and r["note"].startswith("Lu 问了（#26891）") and "缺运营方名字" in r["note"]
+    a = {"id": 26892, "sender": "copy", "type": "chat", "reply_to": 26891,
+         "text": f"无图：文案稿。@Lu 行 {row['id']} 家长告知稿 v2 写完了，要你给 4 样东西才能上线：①运营方名字＋联系邮箱…"}
+    app._sc_board_follow(a, "copy", a["text"], "ai-pet", "chat", False)
+    r = b.rows("ai-pet")[0]
+    assert r["state"] == "waiting_lu" and r["msg"] == 26892 and "copy 回了她的提问，要她做事（#26892）" in r["note"]
+
+
+def test_an_answer_that_wants_nothing_from_her_raises_no_card(monkeypatch, tmp_path):
+    b = _setup(monkeypatch, tmp_path)
+    row = b.upsert("p", "pm", ask="ETF 第三章", state="doing", who="dev", note="在等审查")
+    q = {"id": 500, "sender": "Lu", "type": "chat", "text": f"@dev 行 {row['id']}：这个有什么我可以帮忙的吗？"}
+    app._sc_board_follow(q, "Lu", q["text"], "p", "chat", True)
+    a = {"id": 501, "sender": "dev", "type": "chat", "reply_to": 500, "text": "@Lu 回 #500：现在不需要你做什么，过了 pm 会发合并卡。"}
+    app._sc_board_follow(a, "dev", a["text"], "p", "chat", False)
+    r = b.rows("p")[0]
+    assert r["state"] == "doing" and "dev 回了她的提问（#501），不用她做事" in r["note"]
+
+
+def test_lead_mention_after_the_no_picture_clause():
+    m = app._LEAD_RE.match("无图：文案稿。@Lu 行 2 家长告知稿")
+    assert m and "@Lu" in m.group(0)
+    assert app._LEAD_RE.match("@Lu 无图：回 #1").group(0).strip() == "@Lu"
+    assert app._LEAD_RE.match("无图：这里提到了 @Lu 但不是开头。行 2") is None
