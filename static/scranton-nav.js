@@ -303,6 +303,10 @@
         const run = () => {
             renderPending = false;
             renderInboxBadge();
+            // The strip over the channel and the numbers in the sidebar count the same asks: redraw
+            // them with every change (they used to wait for the sidebar to be rebuilt, so a line she
+            // had answered or dismissed stayed until something else happened).
+            try { paintNeeds(); } catch (_) { /* not ready yet */ }
             if (!inboxOpen()) return;
             // Never redraw the list under her cursor: while she is typing an answer, rewording a rule
             // or asking about one, a message arriving elsewhere used to rebuild the list and drop
@@ -393,9 +397,15 @@
                 + `<span class="sc-need-who">${esc(window.scLabelOf ? window.scLabelOf(String(m.sender).replace(/-\d+$/, '')) : m.sender)}</span>`
                 + `<span class="sc-need-t">${esc(own(m.text).slice(0, 140))}</span>`
                 + `<span class="sc-need-at">${esc(hhmm(m))}</span>`
-                + `<button type="button" class="sc-need-seen" data-seen="${m.id}" title="Seen, nothing more from me" aria-label="Seen, nothing more from me">${ic('check')}</button></li>`).join('')}`
+                // Dismiss, not "done": a check mark here read as "already answered" (Lu, 11-30: "都有
+                // checkmark 了，我点了也没反应"). A PR waiting for her 合 or her click on GitHub cannot
+                // be dismissed: only the merge finishes it.
+                + (prUrls(m).length > 0 && MERGE_RE.test(String(m.text || '')) ? '<span class="sc-need-seen-none"></span>'
+                    : `<button type="button" class="sc-need-seen" data-seen="${m.id}" title="Dismiss: nothing more from me" aria-label="Dismiss: nothing more from me">${ic('close')}</button>`)
+                + '</li>').join('')}`
                 + (items.length > 6 ? `<li class="sc-need-more">${items.length - 6} older: open Activity</li>` : '') + '</ul>' : '');
     }
+    window.scRefreshNeedCount = paintNeeds;   // called after a reaction; was never defined
     document.addEventListener('click', (e) => {
         const strip = e.target.closest('#sc-need-strip');
         if (!strip) return;
@@ -405,6 +415,7 @@
             const m = inbox.get(Number(seen.dataset.seen));
             if (m) { setRead(m, true); scheduleRender(); }
             try { if (window.ws && m && !reactedByMe(m)) window.ws.send(JSON.stringify({ type: 'react', id: Number(seen.dataset.seen), emoji: '👍' })); } catch (_) { /* offline: it's marked read here anyway */ }
+            paintNeeds();   // the strip was never redrawn here: the click took effect but the line stayed
             return;
         }
         if (e.target.closest('.sc-need-head')) { needOpen = !needOpen; LS.set('sc-need-open', needOpen ? '1' : '0'); paintNeeds(); return; }

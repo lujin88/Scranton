@@ -145,3 +145,7 @@ Her own headings in the sidebar, below the ungrouped channels: `.sc-group-head` 
 ## 接回按钮（2026-11-26）
 
 频道名胶囊右边的第二个浮动胶囊 `#sc-catchup-btn`：高 40px，圆角 999px，和频道名胶囊同一套毛玻璃底和阴影；图标 Remix `history-line` 18px，文字 15px / 500。点了以后文字变成 Asked / Nothing new / Already asked，4 秒后恢复。宽度 720px 以下只留图标（40×40）。只在看频道时显示。
+
+## 「Waiting for your answer」条（2026-11-30 改）
+
+每行右边原来是一个对勾，意思是「看过了，不用我做什么」，但看起来像「已完成」。改成 Remix `close` 14px 的关闭图标，提示文字「Dismiss: nothing more from me」。合并卡（带 PR 链接并且说到合并）不给关闭：只有合了才算完，位置留一个 28px 的空位保持对齐。点整行是跳到那条消息并打开回复框。点关闭后这条立刻从条里消失，左上角的数字同步减少。

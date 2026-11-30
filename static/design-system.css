@@ -1786,6 +1786,7 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 .sc-need-at { color: var(--ds-text-3); font-size: var(--ds-fs-xs); font-variant-numeric: tabular-nums; }
 .sc-need-seen { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--ds-r-control); background: transparent; color: var(--ds-text-2); cursor: pointer; }
 .sc-need-seen:hover, .sc-need-seen:focus-visible { background: var(--ds-accent-soft); color: var(--ds-accent); }
+.sc-need-seen-none { width: 28px; height: 28px; }
 .sc-need-more { padding: 4px 8px; color: var(--ds-text-2); font-size: var(--ds-fs-xs); cursor: pointer; }
 @media (max-width: 640px) { .sc-need-who { display: none; } .sc-need-row { grid-template-columns: minmax(0, 1fr) auto auto; } }
 
