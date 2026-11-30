@@ -5228,6 +5228,19 @@ def _current_model(base: str) -> tuple[str, str]:
     return provider, str(model or "")
 
 
+def _backup_model(base: str, model: str) -> str | None:
+    """The backup model saved for this teammate, unless it is the one that just ran out or the
+    teammate is already on a stand-in model (then the chain is used up)."""
+    cfg = (config or {}).get("agents", {}).get(base) or {}
+    pick = str(cfg.get("backup_model") or "").strip()
+    if not pick or pick == model:
+        return None
+    moved = _model_fb_load().get(base) or {}
+    if moved.get("to") == model and not moved.get("held"):
+        return None
+    return pick
+
+
 def _model_label(m: str) -> str:
     return (m or "the default model").replace("-", " ").title().replace("Gpt", "GPT")
 
@@ -5294,7 +5307,11 @@ async def scranton_limit_check(request: Request):
             return JSONResponse({"action": "switched"})
         return JSONResponse({"action": "report"})
     usage = _sc_quota.provider_usage(provider, model)
-    fb = _sc_quota.model_fallback(provider, model)
+    # The backup model Lu picked for this teammate (Lu, 11-30) comes before everything else: it is
+    # one model on the same app, so nothing moves to another app (11-29: an app move stranded four
+    # Gemini teammates for about 20 hours). Used once: a teammate already on its backup has none.
+    picked = _backup_model(base, model)
+    fb = picked or _sc_quota.model_fallback(provider, model)
     if problem == "model_limit" and not (fb and fb != model):
         problem = "limit"   # no other model to move to (Claude): same rule as the plan
     verdict = _limit_verdict(base, problem, usage)
@@ -5302,7 +5319,7 @@ async def scranton_limit_check(request: Request):
     if verdict == "ignore":
         return JSONResponse({"action": "ignore", "pct": (usage or {}).get("pct")})
     # 1b. Lu picked "move to another app" at 98%: do it now that it's really out.
-    if problem == "limit" and usage and usage["pct"] >= 99 and \
+    if not picked and problem == "limit" and usage and usage["pct"] >= 99 and \
             (_sc_qa().approved.get(provider) or {}).get("mode") == "move":
         if await _sc_qa_move_if_planned(base, provider, place["channel"]):
             return JSONResponse({"action": "switched"})
@@ -5310,7 +5327,7 @@ async def scranton_limit_check(request: Request):
     if fb and fb != model and base in (config or {}).get("agents", {}):
         until = _sc_quota.reset_from_text(screen) or (usage or {}).get("resets") or (time.time() + 5 * 3600)
         d = _model_fb_load()
-        if _limit_holds(base):
+        if _limit_holds(base) and not picked:   # her own pick for this teammate beats the general hold
             if not (d.get(base) or {}).get("held"):
                 d[base] = {"from": model, "to": model, "held": True, "since": time.time(), "until": float(until)}
                 _model_fb_save(d)
@@ -5320,7 +5337,10 @@ async def scranton_limit_check(request: Request):
                                       f"不急不用管，恢复后 Scranton 会让它接着做。",
                           channel=place["channel"], reply_to=place["reply_to"])
             return JSONResponse({"action": "switched", "held": True})
-        d[base] = {"from": model, "to": fb, "since": time.time(), "until": float(until)}
+        # Moved once already and now moving again: going back means the model it started on.
+        was = d.get(base) or {}
+        first = was.get("from") if was.get("to") == model and not was.get("held") else model
+        d[base] = {"from": first or model, "to": fb, "since": time.time(), "until": float(until)}
         _model_fb_save(d)
         _sc_team.set_override(base, "model", fb, config)
         when = time.strftime("%m-%d %H:%M", time.localtime(float(until)))

@@ -126,6 +126,23 @@
 
     // Tokens: read from the apps' own logs on this Mac; can take a few seconds, so it fills in after.
     const fmtTok = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + ' B' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' K' : String(n);
+    const usd = (n) => '$' + (n >= 100 ? Math.round(n).toLocaleString('en-US') : n.toFixed(2));
+    const APPS = { claude: 'Claude', codex: 'ChatGPT' };
+    // What the same use would cost at API list prices, per model (Lu, 11-30). A comparison, not a bill.
+    function byModel(t) {
+        const rows = t.by_model || [];
+        if (!rows.length) return '';
+        const max = Math.max(1, ...rows.map((m) => m.tokens));
+        const noPrice = rows.filter((m) => !m.priced);
+        return `<h3 class="sc-rp-h3">By model, at API list prices</h3>
+            <p class="sc-rp-sum">The same use would cost <b>${usd(t.usd || 0)}</b> through the API${noPrice.length ? ', not counting the models without a price' : ''}. You pay flat-rate plans, so this is a comparison, not a bill.</p>
+            <div class="sc-rp-list">${rows.slice(0, 10).map((m) => `<div class="sc-rp-row static">
+                <span class="sc-rp-t"><b>${esc(m.model || 'Model not named in the log')} <span class="sc-rp-app">${esc(APPS[m.app] || m.app)}</span></b><small>${m.priced ? `${usd(m.usd || 0)} at API prices` : 'No price on file'} · re-reading ${Math.round((100 * m.cached) / Math.max(1, m.tokens))}%</small></span>
+                <span class="sc-rp-bar"><i style="width:${Math.round((m.tokens / max) * 100)}%"></i></span>
+                <span class="sc-rp-num">${fmtTok(m.tokens)}</span></div>`).join('')}</div>
+            <p class="sc-rp-note">List prices per million tokens, standard tier, read on ${esc((t.prices || {}).as_of || '')} from <a href="${esc(((t.prices || {}).sources || {}).claude || '#')}" target="_blank" rel="noopener">Claude's</a> and <a href="${esc(((t.prices || {}).sources || {}).codex || '#')}" target="_blank" rel="noopener">OpenAI's</a> pricing pages. Where a ChatGPT session's log names no model, the teammate's current model is used.</p>`;
+    }
+
     async function renderTokens() {
         const box = document.getElementById('sc-rp-tokens');
         if (!box) return;
@@ -148,6 +165,7 @@
         const acts = t.top_actions || [], heavy = t.top_sessions || [];
         box.innerHTML = `
             <p class="sc-rp-sum">${fmtTok(t.total)} tokens · <b>${pct(t.cached)}%</b> of it agents re-reading what's already in their session. So what matters is what sits in a session and gets re-read on every reply:</p>
+            ${byModel(t)}
             ${acts.length ? `<h3 class="sc-rp-h3">Done most, and what to change</h3>
             <div class="sc-rp-list">${acts.map((x, i) => `<div class="sc-rp-row static sc-rp-act">
                 <span class="sc-rp-rank">${i + 1}</span>
@@ -167,10 +185,10 @@
             <details class="sc-rp-more"><summary>By teammate</summary>
             <div class="sc-rp-list">${t.agents.slice(0, 12).map((x) => `<div class="sc-rp-row static">
                 <span class="sc-rp-av">${window.scAvatarHtml ? window.scAvatarHtml(x.agent) : ''}</span>
-                <span class="sc-rp-t"><b>${esc(label(x.agent))}${runsOn(x.agent) ? ` <span class="sc-rp-app">${esc(runsOn(x.agent))}</span>` : ''}</b><small>${pct(x.tokens)}% · re-reading ${Math.round((100 * x.cached) / Math.max(1, x.tokens))}%</small></span>
+                <span class="sc-rp-t"><b>${esc(label(x.agent))}${runsOn(x.agent) ? ` <span class="sc-rp-app">${esc(runsOn(x.agent))}</span>` : ''}</b><small>${pct(x.tokens)}% · re-reading ${Math.round((100 * x.cached) / Math.max(1, x.tokens))}%${x.usd != null ? ` · ${usd(x.usd)} at API prices` : ''}${(x.models || []).length > 1 ? ` · ${x.models.map((m) => `${esc(m.model || 'model not named')} ${fmtTok(m.tokens)}`).join(', ')}` : ''}</small></span>
                 <span class="sc-rp-bar"><i style="width:${Math.round((x.tokens / maxA) * 100)}%"></i></span>
                 <span class="sc-rp-num">${fmtTok(x.tokens)}</span></div>`).join('')}</div></details>
-            <p class="sc-rp-note">From Claude Code and Codex logs on this Mac, the ${heavy.length ? 'eight heaviest sessions' : 'sessions'} of this period. "Re-read" weighs each thing by its size and by how many replies came after it, so the numbers are estimates.${t.not_counted.length ? ` Cursor keeps no token log, so ${t.not_counted.map((a) => esc(label(a))).join(', ')} ${t.not_counted.length === 1 ? 'isn\'t' : 'aren\'t'} counted.` : ''}${t.unassigned ? ` ${fmtTok(t.unassigned)} more came from sessions that never posted in Scranton (for example ones you ran yourself) and is left out.` : ''}</p>`;
+            <p class="sc-rp-note">From Claude Code and Codex logs on this Mac, the ${heavy.length ? 'eight heaviest sessions' : 'sessions'} of this period. "Re-read" weighs each thing by its size and by how many replies came after it, so the numbers are estimates.${t.not_counted.length ? ` Cursor and Gemini keep no token log Scranton can read, so ${t.not_counted.map((a) => esc(label(a))).join(', ')} ${t.not_counted.length === 1 ? 'isn\'t' : 'aren\'t'} counted.` : ''}${t.unassigned ? ` ${fmtTok(t.unassigned)} more came from sessions that never posted in Scranton (for example ones you ran yourself) and is left out.` : ''}</p>`;
         renderProposals(t);
     }
 

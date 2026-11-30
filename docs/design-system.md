@@ -149,3 +149,7 @@ Her own headings in the sidebar, below the ungrouped channels: `.sc-group-head` 
 ## 「Waiting for your answer」条（2026-11-30 改）
 
 每行右边原来是一个对勾，意思是「看过了，不用我做什么」，但看起来像「已完成」。改成 Remix `close` 14px 的关闭图标，提示文字「Dismiss: nothing more from me」。合并卡（带 PR 链接并且说到合并）不给关闭：只有合了才算完，位置留一个 28px 的空位保持对齐。点整行是跳到那条消息并打开回复框。点关闭后这条立刻从条里消失，左上角的数字同步减少。
+
+**Teammate panel, Identity**: rows in this order: Runs on, Model, Backup model, Thinking. "Backup model" lists the same models minus the current one, with "None" first. One note under the card, no per-row help text.
+
+**Report, by model**: same row as "By teammate" (`.sc-rp-row.static`: name + app tag, one small line, bar, number). Dollars are written "$19.22 at API prices"; a model without a list price says "No price on file", never a guessed number. The sentence above the list says it is a comparison, not a bill.

@@ -100,6 +100,28 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-11-30: backup model per teammate, Report by model at API prices
+
+Lu chose A after the OpenBot video ("每人一行备用模型" + "用量按模型、折合 API 价").
+
+- **Backup model**: a teammate's panel (Identity) has "Backup model" under "Model"; saved as `backup_model` in
+  `data/teammates.json` (`scranton_team.EDITABLE`), dropped when the app changes. In `/api/scranton/limit-check`,
+  `_backup_model(base, model)` comes first: it beats the hard-coded `model_fallback`, beats `[team.model_limit] hold`
+  (her own pick for that teammate), and skips the app move she may have approved at 98%. Used once: a teammate
+  already on a stand-in model has no backup. A second hop keeps the first model as the one to go back to
+  (before, going back after two hops restored the middle model).
+- Not solved: when the whole plan is out (not one model's quota), moving to the backup costs one restart and then
+  stops anyway. Nothing tells the two cases apart for Claude.
+- **Report → tokens**: rows now carry the model (Claude: `message.model`; Codex: the last `turn_context`/`session_meta`
+  line with `"model"`, else the teammate's current model) and the 5-minute / 1-hour cache writes. New block "By model,
+  at API list prices"; per-teammate dollars under "By teammate". Prices are in `scranton_prices.py`, read on
+  2026-11-30 from the two official pricing pages (URLs in the file); a model that is not listed gets no price and the
+  Report says so. Update the table by hand when prices change; `AS_OF` is shown in the Report.
+- The Report's "not counted" line listed only Cursor; Gemini (agy) teammates were silently missing. Now both.
+- The Codex `turn_context` model field is assumed from the log format as I know it, not checked against a real log on
+  the mini. If "Model not named in the log" shows up for ChatGPT rows, look at one rollout file's line types
+  (`/api/scranton/report/tokens?shape=1` shows kinds only).
+
 ## How we work
 
 - Reply to Lu in Chinese, plain and concrete. She picks options A/B/C. Bottom line first.

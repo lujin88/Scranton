@@ -20,7 +20,7 @@ from safe_io import atomic_write
 
 ROOT = Path(__file__).parent
 OVERRIDES = ROOT / "data" / "teammates.json"
-EDITABLE = ("model", "permissions", "autostart", "label", "role", "avatar", "provider", "effort")
+EDITABLE = ("model", "permissions", "autostart", "label", "role", "avatar", "provider", "effort", "backup_model")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # What each app's CLI accepts: `claude --effort` and Codex's model_reasoning_effort.
 EFFORTS_BY = {"claude": ("low", "medium", "high", "xhigh", "max"), "codex": ("low", "medium", "high", "xhigh"),
@@ -103,7 +103,7 @@ def load_overrides() -> dict:
 def set_override(name: str, key: str, value, config: dict) -> dict:
     if key not in EDITABLE or name not in (config or {}).get("agents", {}):
         raise ValueError("can't change that")
-    if key == "model":
+    if key in ("model", "backup_model"):
         value = str(value or "").strip()
         if value and not MODEL_RE.match(value):
             raise ValueError("model names are letters, numbers, dots, dashes and colons")
@@ -138,6 +138,7 @@ def set_override(name: str, key: str, value, config: dict) -> dict:
             for d in (entry, config["agents"][name], data.get("_added", {}).get(name, {})):
                 d.pop("model", None)
                 d.pop("effort", None)
+                d.pop("backup_model", None)   # a model name of the old app
         if name in data.get("_added", {}):      # agents added in Settings keep everything in one place
             target = data["_added"][name]
             if value in ("", None):
@@ -666,6 +667,7 @@ def profile(name: str, config: dict, members: dict, recent: list[dict]) -> dict 
         "recent": recent,
         "avatar": str(a.get("avatar", "") or ""),
         "avatars": avatars(),
+        "backup_model": str(a.get("backup_model", "") or ""),
         "effort": str(a.get("effort", "") or ""),
         "efforts": list(EFFORTS_BY.get(pid, ())),
     }

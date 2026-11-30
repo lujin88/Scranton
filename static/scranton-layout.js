@@ -229,9 +229,10 @@
             body.innerHTML = `<div class="sc-info-card" data-h="${esc(h)}">
                 <label class="sc-info-row"><span>Runs on</span><span class="sc-info-sel"><select data-qset="provider">${PROVS.map(([v, l]) => `<option value="${v}"${v === r.provider ? ' selected' : ''}>${l}</option>`).join('')}</select>${ic('chevron-down', 16)}</span></label>
                 <label class="sc-info-row"><span>Model</span><span class="sc-info-sel"><select data-qset="model">${opts(r.models, r.model || '')}</select>${ic('chevron-down', 16)}</span></label>
+                <label class="sc-info-row"><span>Backup model</span><span class="sc-info-sel"><select data-qset="backup_model"><option value=""${r.backup_model ? '' : ' selected'}>None</option>${opts((r.models || []).filter((m) => m[0] && m[0] !== (r.model || '')), r.backup_model || '')}</select>${ic('chevron-down', 16)}</span></label>
                 ${efforts.length ? `<label class="sc-info-row"><span>Thinking</span><span class="sc-info-sel"><select data-qset="effort">${['', ...efforts].map((e) => `<option value="${e}"${e === (r.effort || '') ? ' selected' : ''}>${EFFS[e] || e}</option>`).join('')}</select>${ic('chevron-down', 16)}</span></label>` : ''}
             </div>
-            <p class="sc-info-note" id="sc-info-saved" role="status">Takes effect when it restarts.</p>
+            <p class="sc-info-note" id="sc-info-saved" role="status">Takes effect when it restarts. The backup model is used when the model above runs out, until it resets.</p>
             <button type="button" class="sc-btn sm sc-info-all" data-i="settings">All settings</button>`;
             return;
         }
@@ -261,7 +262,7 @@
             body: JSON.stringify({ action: 'set', key: sel.dataset.qset, value: sel.value }),
         }).then((x) => x.json()).catch(() => ({ error: "Couldn't save" }));
         const n = document.getElementById('sc-info-saved');
-        if (n) n.textContent = r.error ? r.error : (state(h) === 'offline' ? 'Saved.' : 'Saved. Restart it (⋯ → Restart) to use this now.');
+        if (n) n.textContent = r.error ? r.error : (state(h) === 'offline' || sel.dataset.qset === 'backup_model' ? 'Saved.' : 'Saved. Restart it (⋯ → Restart) to use this now.');
         window.scReloadTeam && window.scReloadTeam();
         if (!r.error && sel.dataset.qset === 'provider') { sel.blur(); fill(h); }
     });

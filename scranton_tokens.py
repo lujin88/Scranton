@@ -22,6 +22,10 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import scranton_prices as _prices
+
+_APP_OF = {"claude": "claude", "codex": "codex"}   # team command -> the app name used for its logs
+
 # "sender":"pm" in JSON, escaped once or twice (Codex custom tools wrap the call in code), or a
 # code literal like sender: 'visual'.
 _SENDER = re.compile(r'''(?:\\*"|\b)sender(?:\\*")?\s*[:=]\s*\\*["']([A-Za-z0-9_-]{1,40})''')
@@ -64,7 +68,7 @@ def _scan(f: Path, parse_line, own_call):
         return None
     c = _files_seen.get(str(f))
     if not c or c["ino"] != st.st_ino or st.st_size < c["off"]:
-        c = {"ino": st.st_ino, "off": 0, "senders": Counter(), "rows": {}, "cwd": ""}
+        c = {"ino": st.st_ino, "off": 0, "senders": Counter(), "rows": {}, "cwd": "", "model": ""}
         _files_seen[str(f)] = c
     if st.st_size > c["off"]:
         try:
@@ -83,7 +87,11 @@ def _scan(f: Path, parse_line, own_call):
                     c["cwd"] = m.group(1)
             if "sender" in line and own_call(line):
                 c["senders"].update(_SENDER.findall(line))
-            r = parse_line(line, pos)
+            if '"turn_context"' in line or '"session_meta"' in line:
+                m = _MODEL.search(line)
+                if m:
+                    c["model"] = m.group(1)
+            r = parse_line(line, pos, c["model"])
             if r:
                 c["rows"][r[0]] = r[1]
             pos += len(raw) + 1
@@ -92,7 +100,7 @@ def _scan(f: Path, parse_line, own_call):
         # (rows are keyed, so the re-read replaces it rather than adding)
         tail = chunk[cut:].decode("utf-8", "replace")
         if tail.strip():
-            r = parse_line(tail, c["off"])
+            r = parse_line(tail, c["off"], c["model"])
             if r:
                 c["rows"][r[0]] = r[1]
     return c["senders"], c["rows"], c["cwd"]
@@ -110,6 +118,7 @@ def _codex_call(line):
 
 
 _CWD = re.compile(r'"cwd"\s*:\s*"([^"]{1,400})"')
+_MODEL = re.compile(r'"model"\s*:\s*"([A-Za-z0-9][A-Za-z0-9._:\-\[\]]{0,63})"')
 _WT = re.compile(r'-worktrees/([A-Za-z0-9_-]{1,40})/?$')
 _GENERIC = {"codex", "claude", "user", "agent", "cursor", "assistant"}
 
@@ -127,7 +136,7 @@ def _who(senders: Counter, cwd: str):
     return None
 
 
-def _claude_line(line, pos):
+def _claude_line(line, pos, _model=""):
     if '"usage"' not in line:
         return None
     try:
@@ -138,15 +147,21 @@ def _claude_line(line, pos):
     u = msg.get("usage") or {}
     if not u or d.get("type") != "assistant":
         return None
+    write = int(u.get("cache_creation_input_tokens") or 0)
+    split = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else {}
+    w1h = min(write, int(split.get("ephemeral_1h_input_tokens") or 0))
+    model = str(msg.get("model") or "")
     # streamed chunks repeat the same usage: keep one per (message, request)
+    # row: (when, sent fresh, re-read from cache, written out, model, 5-min cache write, 1-hour cache write)
     return (msg.get("id"), d.get("requestId")), (
         _ts(d.get("timestamp")),
-        int(u.get("input_tokens") or 0) + int(u.get("cache_creation_input_tokens") or 0),
+        int(u.get("input_tokens") or 0) + write,
         int(u.get("cache_read_input_tokens") or 0),
-        int(u.get("output_tokens") or 0))
+        int(u.get("output_tokens") or 0),
+        "" if model.startswith("<") else model, write - w1h, w1h)
 
 
-def _codex_line(line, pos):
+def _codex_line(line, pos, model=""):
     if "token_count" not in line:
         return None
     try:
@@ -161,7 +176,8 @@ def _codex_line(line, pos):
         return None
     cached = int(u.get("cached_input_tokens") or 0)
     return pos, (_ts(d.get("timestamp")), max(0, int(u.get("input_tokens") or 0) - cached), cached,
-                         int(u.get("output_tokens") or 0) + int(u.get("reasoning_output_tokens") or 0))
+                         int(u.get("output_tokens") or 0) + int(u.get("reasoning_output_tokens") or 0),
+                         model, 0, 0)
 
 
 def _sessions(base: Path, pattern: str, since: float, parse_line, own_call, app: str):
@@ -234,6 +250,11 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
     unassigned = 0
     apps = set()
 
+    per_model: dict = defaultdict(Counter)          # (app, model) -> tokens
+    agent_models: dict = defaultdict(lambda: defaultdict(Counter))
+    usd_model: dict = defaultdict(float)
+    usd_agent: dict = defaultdict(float)
+    unpriced = Counter()                            # (app, model) -> tokens with no price on file
     heavy = []                # (tokens, agent, app, path, first, last) per teammate session
     sessions = Counter()      # app -> session files with use in the period
     matched = Counter()       # app -> of those, ones tied to a teammate
@@ -249,8 +270,20 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
             heavy.append((sum(r[1] + r[2] + r[3] for r in rows), agent, app, path, min(r[0] for r in rows), max(r[0] for r in rows)))
             trig = triggers.get(agent, [])
             j = 0
-            for t, fresh, cached, out in sorted(rows):
+            fallback_model = str((team.get(agent) or {}).get("model") or "") if app == _APP_OF.get(
+                str((team.get(agent) or {}).get("command") or "")) else ""
+            for t, fresh, cached, out, model, w5, w1h in sorted(rows):
                 c = Counter(fresh=fresh, cached=cached, out=out)
+                model = model or fallback_model
+                usd = _prices.cost(model, fresh, cached, out, w5, w1h)
+                mk = (app, _prices.known(model) or model or "")
+                per_model[mk].update(c)
+                agent_models[agent][mk].update(c)
+                if usd is None:
+                    unpriced[mk] += fresh + cached + out
+                else:
+                    usd_model[mk] += usd
+                    usd_agent[agent] += usd
                 totals.update(c)
                 per_agent[agent].update(c)
                 while j + 1 < len(trig) and trig[j + 1][0] <= t:
@@ -263,7 +296,15 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
     tot = lambda c: c["fresh"] + c["cached"] + c["out"]   # noqa: E731
     all_tokens = tot(totals)
 
-    agents = sorted(({"agent": a, "tokens": tot(c), "fresh": c["fresh"], "cached": c["cached"], "out": c["out"]}
+    def model_rows(table, usd_of=None):
+        return sorted(({"app": k[0], "model": k[1], "tokens": tot(c), "fresh": c["fresh"], "cached": c["cached"],
+                        "out": c["out"], "priced": bool(_prices.known(k[1])),
+                        **({"usd": round(usd_of[k], 2)} if usd_of is not None and _prices.known(k[1]) else {})}
+                       for k, c in table.items()), key=lambda x: -x["tokens"])
+
+    agents = sorted(({"agent": a, "tokens": tot(c), "fresh": c["fresh"], "cached": c["cached"], "out": c["out"],
+                      "usd": round(usd_agent[a], 2) if a in usd_agent else None,
+                      "models": model_rows(agent_models[a])}
                      for a, c in per_agent.items()), key=lambda x: -x["tokens"])
     tasks = []
     for r, c in sorted(per_task.items(), key=lambda kv: -tot(kv[1]))[:5]:
@@ -278,8 +319,13 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
         "available": bool(all_tokens),
         "total": all_tokens, "fresh": totals["fresh"], "cached": totals["cached"], "out": totals["out"],
         "agents": agents, "tasks": tasks, "tips": tips,
+        # Cursor and Gemini (Antigravity) keep no token log Scranton can read
         "not_counted": sorted({base(h) for h, a in team.items()
-                               if str(a.get("command", "")) in ("agent", "cursor-agent")}),
+                               if str(a.get("command", "")) in ("agent", "cursor-agent", "agy", "gemini")}),
+        "by_model": model_rows(per_model, usd_model),
+        "usd": round(sum(usd_model.values()), 2),
+        "unpriced_tokens": sum(unpriced.values()),
+        "prices": {"as_of": _prices.AS_OF, "sources": _prices.SOURCES},
         "unassigned": unassigned,
         "sessions": dict(sessions), "matched": dict(matched),
         "top_sessions": insight["sessions"], "top_actions": insight["actions"],
@@ -620,7 +666,7 @@ def daily(msgs: list[dict], team: dict, days: int = 14, home: Path | None = None
             for agent, rows, app, _f in gen:
                 if not agent or base(agent) not in handles:
                     continue
-                for ts, fresh, cached, o in rows:
+                for ts, fresh, cached, o, *_rest in rows:
                     d = out[day(ts)]
                     for b in (d, d["app"][app]):
                         b["calls"] += 1
