@@ -25,6 +25,20 @@ def test_nothing_to_show_is_said_in_the_first_line(monkeypatch):
     assert err == "" and msg.startswith("@Lu 现在登录") and "无图" not in msg
 
 
+def test_same_line_no_picture_clause_keeps_who_it_is_for(monkeypatch):
+    """11-29: the ask after 「无图：…。」 wrapped onto the next line; eating the whole first
+    line dropped @Lu and 要你, so Activity and the board never saw that she was wanted."""
+    _setup(monkeypatch)
+    wrapped = ("无图：文案稿。@Lu 行 2 家长告知稿 v2 写完了，要你给 4 样东西才能上线：\n"
+               "①运营方名字＋联系邮箱\n②隐私政策链接")
+    msg, err = B._picture_check("copy", wrapped, [], "", "ai-pet")
+    assert err == "" and msg.startswith("@Lu") and "要你给 4 样东西" in msg and "无图" not in msg
+    one = B._picture_check("copy", "无图：文案稿。@Lu 行 2 要你给 4 样东西才能上线。", [], "", "ai-pet")[0]
+    assert one.startswith("@Lu") and "要你给 4 样东西" in one
+    urgent = B._picture_check("pm", "无图：线上挂了。急：@Lu 邀请链接打不开，今晚 20:00 有人要用", [], "", "gratula")[0]
+    assert urgent.startswith("急：@Lu")
+
+
 def test_teammates_talking_to_each_other_and_lu_herself_are_untouched(monkeypatch):
     _setup(monkeypatch)
     assert B._picture_check("pm", "@dev 这页能 19:00 交吗？", [], "", "slides")[1] == ""

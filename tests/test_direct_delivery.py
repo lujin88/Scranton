@@ -264,6 +264,23 @@ def test_her_question_on_a_stuck_row_and_the_answer_that_asks_her_for_things(mon
     assert r["state"] == "waiting_lu" and r["msg"] == 26892 and "copy 回了她的提问，要她做事（#26892）" in r["note"]
 
 
+def test_a_wrapped_no_picture_answer_still_asks_her_for_things(monkeypatch, tmp_path):
+    """Same 11-29 row: the four things were a new line after the colon. chat_send runs
+    _picture_check first; if that eats @Lu and 要你, the board records 不用她做事."""
+    b = _setup(monkeypatch, tmp_path)
+    row = b.upsert("ai-pet", "pm", ask="家长告知＋勾选文案", state="blocked", who="copy", note="缺运营方名字+邮箱")
+    q = {"id": 26891, "sender": "Lu", "type": "chat", "text": f"@copy 行 {row['id']}：有什么需要我做的吗？"}
+    app._sc_board_follow(q, "Lu", q["text"], "ai-pet", "chat", True)
+    raw = (f"无图：文案稿。@Lu 行 {row['id']} 家长告知稿 v2 写完了，要你给 4 样东西才能上线：\n"
+           "①运营方名字＋联系邮箱")
+    text, err = mcp_bridge._picture_check("copy", raw, [], "", "ai-pet")
+    assert err == "" and "@Lu" in text and "要你给 4 样东西" in text
+    a = {"id": 26892, "sender": "copy", "type": "chat", "reply_to": 26891, "text": text}
+    app._sc_board_follow(a, "copy", a["text"], "ai-pet", "chat", False)
+    r = b.rows("ai-pet")[0]
+    assert r["state"] == "waiting_lu" and "要她做事" in r["note"]
+
+
 def test_an_answer_that_wants_nothing_from_her_raises_no_card(monkeypatch, tmp_path):
     b = _setup(monkeypatch, tmp_path)
     row = b.upsert("p", "pm", ask="ETF 第三章", state="doing", who="dev", note="在等审查")

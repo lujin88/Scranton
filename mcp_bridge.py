@@ -431,9 +431,15 @@ def _picture_check(sender: str, message: str, choices, image_path: str, channel:
     show what it is about. Returns (message, error): the message loses its 「无图：…」 line."""
     owner = _owner_name()
     text = str(message or "")
-    m = _re_mod.match(r"\s*无图[：:]\s*(\S[^\n]{3,})\n?", text)
-    if m:
-        return text[m.end():].lstrip() or text, ""          # said why there is nothing to show
+    # Strip only the no-picture clause, not the rest of the first line. 11-29: copy wrote
+    # 「无图：文案稿。@Lu 行 2 …要你给 4 样东西：」 then a newline and the list; the old
+    # [^\n]+ pattern ate @Lu and 要你, so the board treated it as "不用她做事".
+    clause = _re_mod.match(r"\s*无图[：:]\s*[^。\n@]{2,80}。\s*", text)
+    if clause:
+        return text[clause.end():].lstrip() or text, ""
+    line = _re_mod.match(r"\s*无图[：:]\s*(\S[^\n]{3,})\n", text)   # dedicated first line, no 。 needed
+    if line:
+        return text[line.end():].lstrip() or text, ""
     if not owner or str(image_path or "").strip() or sender.lower() in ("scranton", "system", owner.lower()):
         return text, ""
     to_owner = bool(_re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I))
