@@ -182,7 +182,7 @@ def test_second_hop_still_goes_back_to_the_first_model(monkeypatch, tmp_path):
     _hit(app, "scout", "model_limit")
     app.config["agents"]["scout"]["model"] = "gemini-4-argon"       # what the override would have done
     monkeypatch.setattr(app, "_current_model", lambda b: ("gemini", app.config["agents"][b]["model"]))
-    got = _hit(app, "scout", "model_limit")                         # Argon is out too: the built-in step to Flash
-    assert got["model"] == "gemini-3.8-flash"
+    got = _hit(app, "scout", "model_limit")                         # Argon is out too: the built-in step to Carbon
+    assert got["model"] == "gemini-4-carbon-medium"
     fb = json.loads((tmp_path / "fb.json").read_text())
     assert fb["scout"]["from"] == "gemini-4-neon"                   # not Argon
