@@ -183,3 +183,22 @@ def test_second_hop_still_goes_back_to_the_first_model(monkeypatch, tmp_path):
     assert got["model"] == "gemini-3.8-flash"
     fb = json.loads((tmp_path / "fb.json").read_text())
     assert fb["scout"]["from"] == "gemini-4-neon"                   # not Argon
+
+
+def test_hold_after_backup_still_goes_back_to_the_first_model(monkeypatch, tmp_path):
+    """gemdev is on [team.model_limit] hold. Backup beats hold once; Argon then running out used
+    to overwrite `from` with Argon, so the reset left it on the backup forever."""
+    import asyncio
+    app, posted, restarted, overrides, moved = _limit_room(monkeypatch, tmp_path, {
+        "gemdev": {"command": "agy", "model": "gemini-4-neon", "backup_model": "gemini-4-argon"}}, hold=["gemdev"])
+    assert _hit(app, "gemdev", "model_limit") == {"action": "switched", "model": "gemini-4-argon"}
+    app.config["agents"]["gemdev"]["model"] = "gemini-4-argon"
+    monkeypatch.setattr(app, "_current_model", lambda b: ("gemini", app.config["agents"][b]["model"]))
+    got = _hit(app, "gemdev", "model_limit")
+    assert got == {"action": "switched", "held": True}
+    fb = json.loads((tmp_path / "fb.json").read_text())
+    assert fb["gemdev"]["from"] == "gemini-4-neon" and fb["gemdev"]["to"] == "gemini-4-argon" and fb["gemdev"]["held"]
+    back = asyncio.run(app._sc_model_back_once(now=time.time() + 6 * 3600))
+    assert back == ["gemdev"]
+    assert ("gemdev", "model", "gemini-4-neon") in overrides
+    assert json.loads((tmp_path / "fb.json").read_text()) == {}

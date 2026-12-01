@@ -5241,6 +5241,14 @@ def _backup_model(base: str, model: str) -> str | None:
     return pick
 
 
+def _model_fb_origin(was: dict, model: str) -> str:
+    """The model to restore when quota resets: the one this teammate started on, even after a
+    second hop (backup, then hold or Flash)."""
+    if was.get("to") == model and not was.get("held"):
+        return str(was.get("from") or model)
+    return model
+
+
 def _model_label(m: str) -> str:
     return (m or "the default model").replace("-", " ").title().replace("Gpt", "GPT")
 
@@ -5327,9 +5335,13 @@ async def scranton_limit_check(request: Request):
     if fb and fb != model and base in (config or {}).get("agents", {}):
         until = _sc_quota.reset_from_text(screen) or (usage or {}).get("resets") or (time.time() + 5 * 3600)
         d = _model_fb_load()
+        was = d.get(base) or {}
+        first = _model_fb_origin(was, model)
         if _limit_holds(base) and not picked:   # her own pick for this teammate beats the general hold
-            if not (d.get(base) or {}).get("held"):
-                d[base] = {"from": model, "to": model, "held": True, "since": time.time(), "until": float(until)}
+            if not was.get("held"):
+                # Already hopped to the backup: keep the original model as `from`, or a reset
+                # restarts it on the backup forever (gemdev is on this list).
+                d[base] = {"from": first or model, "to": model, "held": True, "since": time.time(), "until": float(until)}
                 _model_fb_save(d)
                 when = time.strftime("%H:%M", time.localtime(float(until)))
                 store.add("Scranton", f"@pm {base} 的 {_model_label(model)} 额度用完了，约 {when} 恢复。它的代码要进 PR，"
@@ -5338,8 +5350,6 @@ async def scranton_limit_check(request: Request):
                           channel=place["channel"], reply_to=place["reply_to"])
             return JSONResponse({"action": "switched", "held": True})
         # Moved once already and now moving again: going back means the model it started on.
-        was = d.get(base) or {}
-        first = was.get("from") if was.get("to") == model and not was.get("held") else model
         d[base] = {"from": first or model, "to": fb, "since": time.time(), "until": float(until)}
         _model_fb_save(d)
         _sc_team.set_override(base, "model", fb, config)
@@ -5371,11 +5381,18 @@ async def _sc_model_back_once(now: float | None = None) -> list[str]:
         if now < float(r.get("until") or 0):
             continue
         d.pop(name, None)
-        if r.get("held"):          # it waited instead of moving: same model, just start it again
-            if name in (config or {}).get("agents", {}):
-                back.append(name)
+        if name not in (config or {}).get("agents", {}):
             continue
-        if name in (config or {}).get("agents", {}) and _current_model(name)[1] == r.get("to"):
+        # Restore the original model when we actually moved (backup first, then hold; or two hops).
+        # A hold that never moved has from == to: just restart. Skip if Lu changed the model since.
+        if r.get("from") and r.get("from") != r.get("to") and _current_model(name)[1] == r.get("to"):
+            _sc_team.set_override(name, "model", r.get("from") or "", config)
+            back.append(name)
+            continue
+        if r.get("held"):          # it waited instead of moving: same model, just start it again
+            back.append(name)
+            continue
+        if _current_model(name)[1] == r.get("to"):
             _sc_team.set_override(name, "model", r.get("from") or "", config)
             back.append(name)
     _model_fb_save(d)
