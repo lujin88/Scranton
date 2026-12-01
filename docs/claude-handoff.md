@@ -114,6 +114,12 @@ copied). She asked for what can be done today; the rest waits until after her in
   plan rings from Agent Monitor's `usage.json` (`scranton_quota.plan_windows`, `/api/scranton/usage/plans`), totals,
   per-day stacked bars (`series` in the tokens report, days+1 entries, oldest is a part day), and Teammate / Model
   rows with Cost / Tokens. The "By model" block added to the Report on 11-30 moved here; the Report links to it.
+- **Activity, 12-01 10:36 ("我已经回复了，但它还在")**: two more holes in matching her answer to a row, both fixed
+  in `_sc_board_follow` / `_row_waits_on`: (1) the question the row points at was a reply inside a thread; an
+  answer from Activity is filed under the thread's first message, so it never matched (ai-pet row 2); (2) she
+  answered the twice-a-day list in dm-pm, but only rows of the channel she writes in were looked at (Lumi row 15).
+  A list with several items needs the item number in her answer ("3C"). This is the sixth patch to guessing state
+  from message text; the real fix is the task-object redesign planned for after her interview.
 - After the interview (Lu agreed, order not fixed): requests as real task objects with an owner and a state
   (replaces guessing from message text in Activity); a hard cap on teammate-to-teammate replies per request;
   export the team as one file without secrets.

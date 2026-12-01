@@ -1535,6 +1535,20 @@ def _sc_back_to_her(board, msg: dict, sender: str, text: str, channel: str) -> b
     return done
 
 
+def _row_waits_on(r: dict, rid: int) -> bool:
+    """Does this row wait on message `rid`? Yes when the row points at it, names it in its note, or
+    points at a question asked inside the thread `rid` started: an answer given from Activity is
+    filed under the thread's first message, not under the question (12-01: the PM's A/B #27749 was
+    a reply in her own thread #27745; her "B" was filed under #27745 and the row never moved)."""
+    if int(r.get("msg") or 0) == rid or _re.search(rf"#{rid}(?!\d)", str(r.get("note") or "")):
+        return True
+    try:
+        q = store.get_by_id(int(r.get("msg") or 0)) if store is not None and r.get("msg") else None
+    except Exception:
+        q = None
+    return bool(q and q.get("reply_to") == rid)
+
+
 def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: str, is_owner: bool) -> None:
     """The board keeps up by itself (Lu, 11-18: "很多东西我已经回复了，点进去并没有更新，一直在等待").
     - She answers a message a 等你 row points at (the row's message, or a #number in its note):
@@ -1551,10 +1565,31 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
         if not isinstance(rid, int) and not named:
             return
         said = _sc_said_mod.body_of(text)[:60]
-        for r in board.rows(channel):
-            hit = int(r.get("id") or 0) in named or (isinstance(rid, int) and (
-                int(r.get("msg") or 0) == rid or _re.search(rf"#{rid}(?!\d)", str(r.get("note") or ""))))
-            by_name = int(r.get("id") or 0) in named
+        # Rows in other channels count too, when she answers the very message they wait on: the
+        # twice-a-day list is sent in dm-pm for rows that live in the project channels (12-01:
+        # "3C：但是 Lumi 要动起来哦" under the list left row 15 of #lumin-sotry-telling on her list).
+        elsewhere = []
+        if isinstance(rid, int):
+            for ch in [c for c in list(board.data) if c != channel]:
+                elsewhere += [(ch, r) for r in board.rows(ch) if r.get("state") == "waiting_lu" and _row_waits_on(r, rid)]
+        try:
+            asked = store.get_by_id(rid) if store is not None and isinstance(rid, int) else None
+        except Exception:
+            asked = None
+        items = len(_re.findall(r"(?m)^\s*\d{1,2}[.、．]\s*\S", str((asked or {}).get("text") or "")))
+        if len(elsewhere) > 1 or items > 1:
+            # One message that asks about several rows: her answer says which ("3C", "第 3 件").
+            # A remark that names no item moves nothing; it could be about any of them.
+            n = _re.match(r"\s*(?:第\s*)?(\d{1,2})\s*(?:件|[A-Da-d]\b|[：:.、，,]|$)", said)
+            elsewhere = [(ch, r) for ch, r in elsewhere
+                         if n and _re.search(rf"第\s*{n.group(1)}\s*件", str(r.get("note") or ""))]
+        for ch, r in [(channel, r) for r in board.rows(channel)] + elsewhere:
+            hit = int(r.get("id") or 0) in named or (isinstance(rid, int) and _row_waits_on(r, rid))
+            if ch != channel:
+                named_here, channel_of_row = set(), ch
+            else:
+                named_here, channel_of_row = named, channel
+            by_name = int(r.get("id") or 0) in named_here
             hers = str(r.get("who") or "").lower() in (str(room_settings.get("username") or "Lu").lower(), "lu")
             # naming the row answers it whatever it said before, also a row she was doing herself
             if hit and (r.get("state") in (("waiting_lu", "blocked") if by_name else ("waiting_lu",))
@@ -1567,7 +1602,7 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
                 if gh:
                     # Only her click on GitHub finishes this one; whatever she writes here, it stays
                     # on her list until the PR is merged (the board tick takes merged rows off).
-                    board.upsert(channel, "Scranton", id=r["id"], state="waiting_lu",
+                    board.upsert(channel_of_row, "Scranton", id=r["id"], state="waiting_lu",
                                  note=f"Lu 回了（#{msg['id']}）：{said}｜还差她在 GitHub 上点：{gh}")
                     continue
                 if _sc_said_mod.asks_back(text):
@@ -1575,10 +1610,10 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
                     # list; a stuck or running row stays what it was (11-29: "@copy 行 2：有什么需要
                     # 我做的吗？" turned a blocked row into 在做 · "Lu 回了"). Whoever answers her
                     # decides what happens next: see _sc_answer_to_her.
-                    board.upsert(channel, "Scranton", id=r["id"], state=r.get("state") or "waiting_lu",
+                    board.upsert(channel_of_row, "Scranton", id=r["id"], state=r.get("state") or "waiting_lu",
                                  note=f"Lu 问了（#{msg['id']}）：{said}｜{_re.sub(r'^Lu 问了（#[0-9]+）：[^｜]*｜', '', str(r.get('note') or ''))[:120]}")
                     continue
-                board.upsert(channel, "Scranton", id=r["id"], state="doing",
+                board.upsert(channel_of_row, "Scranton", id=r["id"], state="doing",
                              who=(str(r.get("by") or "") if str(r.get("by") or "").lower() not in ("", "scranton", "lu") else "pm") if hers else "",
                              note=f"Lu 回了（#{msg['id']}）：{said}")
     elif _sc_answer_to_her(board, msg, sender, text, channel) or _sc_back_to_her(board, msg, sender, text, channel):

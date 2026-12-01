@@ -280,3 +280,51 @@ def test_lead_mention_after_the_no_picture_clause():
     assert m and "@Lu" in m.group(0)
     assert app._LEAD_RE.match("@Lu 无图：回 #1").group(0).strip() == "@Lu"
     assert app._LEAD_RE.match("无图：这里提到了 @Lu 但不是开头。行 2") is None
+
+
+# ---- 12-01: "我已经回复了，但它还在 Activity 里面" (two real cases) ----
+class _Msgs:
+    def __init__(self, by_id): self.by_id = by_id
+    def get_by_id(self, i): return self.by_id.get(i)
+
+
+def test_her_answer_filed_under_the_thread_start_still_answers_the_question_in_it(monkeypatch, tmp_path):
+    b = _setup(monkeypatch, tmp_path)
+    # her own #27745 started the thread; the PM's A/B question #27749 is a reply in it
+    monkeypatch.setattr(app, "store", _Msgs({27749: {"id": 27749, "reply_to": 27745}}))
+    row = b.upsert("ai-pet", "pm", ask="家长告知＋勾选文案", state="waiting_lu", who="copy", msg=27749, note="等 Lu #27749 A/B")
+    ans = {"id": 28015, "sender": "Lu", "type": "chat", "text": "@pm B：照 #26848，也给别人家孩子用", "reply_to": 27745}
+    app._sc_board_follow(ans, "Lu", ans["text"], "ai-pet", "chat", True)
+    r = b.rows("ai-pet")[0]
+    assert r["state"] == "doing" and "Lu 回了（#28015）" in r["note"]
+    # a row that waits on some other message in the channel is left alone
+    other = b.upsert("ai-pet", "pm", ask="别的事", state="waiting_lu", who="dev", msg=30000)
+    app._sc_board_follow({**ans, "id": 28016}, "Lu", ans["text"], "ai-pet", "chat", True)
+    assert [x for x in b.rows("ai-pet") if x["id"] == other["id"]][0]["state"] == "waiting_lu"
+
+
+def test_her_answer_under_the_list_in_dm_pm_reaches_the_row_in_its_own_channel(monkeypatch, tmp_path):
+    b = _setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(app, "store", _Msgs({27970: {"id": 27970, "text": "@Lu 早上好，有 3 件要你定：\n1. Gratula 行 11 …\nA. 就用这版\n2. Agent Monitor …\n3. Lumi 行 15 …"}}))
+    g = b.upsert("gratula", "pm", ask="Pip 动起来", state="waiting_lu", who="motion", msg=27970, note="已放进 09:00 清单第 1 件（dm-pm #27970）")
+    l = b.upsert("lumin-sotry-telling", "pm", ask="Lumi 引导互动", state="waiting_lu", who="visual2", msg=27970, note="已放进 09:00 清单第 3 件（dm-pm #27970），等 Lu 定方向")
+    a3 = {"id": 27979, "sender": "Lu", "type": "chat", "text": "@pm 3C：但是 Lumi 要动起来哦", "reply_to": 27970}
+    app._sc_board_follow(a3, "Lu", a3["text"], "dm-pm", "chat", True)
+    assert b.rows("lumin-sotry-telling")[0]["state"] == "doing" and "Lu 回了（#27979）" in b.rows("lumin-sotry-telling")[0]["note"]
+    assert b.rows("gratula")[0]["state"] == "waiting_lu"            # item 1 is not answered by "3C"
+    # a remark under the list that names no item moves nothing: it could be about any of them
+    free = {"id": 27989, "sender": "Lu", "type": "chat", "text": "@pm 小浣熊的手有问题", "reply_to": 27970}
+    app._sc_board_follow(free, "Lu", free["text"], "dm-pm", "chat", True)
+    assert b.rows("gratula")[0]["state"] == "waiting_lu"
+    a1 = {"id": 27977, "sender": "Lu", "type": "chat", "text": "@pm 1C：换 Lottie/Rive 重做", "reply_to": 27970}
+    app._sc_board_follow(a1, "Lu", a1["text"], "dm-pm", "chat", True)
+    assert b.rows("gratula")[0]["state"] == "doing"
+
+
+def test_a_list_with_one_row_needs_no_item_number(monkeypatch, tmp_path):
+    b = _setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(app, "store", _Msgs({}))
+    b.upsert("ai-pet", "pm", ask="x", state="waiting_lu", who="copy", msg=500, note="已放进 18:00 清单第 1 件（dm-pm #500）")
+    a = {"id": 501, "sender": "Lu", "type": "chat", "text": "@pm 可以，就这样", "reply_to": 500}
+    app._sc_board_follow(a, "Lu", a["text"], "dm-pm", "chat", True)
+    assert b.rows("ai-pet")[0]["state"] == "doing"
