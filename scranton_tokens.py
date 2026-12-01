@@ -255,6 +255,7 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
     usd_model: dict = defaultdict(float)
     usd_agent: dict = defaultdict(float)
     unpriced = Counter()                            # (app, model) -> tokens with no price on file
+    per_day: dict = defaultdict(lambda: {"tokens": 0, "usd": 0.0})   # (local day, app) -> use that day
     heavy = []                # (tokens, agent, app, path, first, last) per teammate session
     sessions = Counter()      # app -> session files with use in the period
     matched = Counter()       # app -> of those, ones tied to a teammate
@@ -277,6 +278,9 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
                 model = model or fallback_model
                 usd = _prices.cost(model, fresh, cached, out, w5, w1h)
                 mk = (app, _prices.known(model) or model or "")
+                dk = (time.strftime("%Y-%m-%d", time.localtime(t)), app)
+                per_day[dk]["tokens"] += fresh + cached + out
+                per_day[dk]["usd"] += usd or 0.0
                 per_model[mk].update(c)
                 agent_models[agent][mk].update(c)
                 if usd is None:
@@ -323,6 +327,10 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
         "not_counted": sorted({base(h) for h, a in team.items()
                                if str(a.get("command", "")) in ("agent", "cursor-agent", "agy", "gemini")}),
         "by_model": model_rows(per_model, usd_model),
+        # one entry per calendar day the period touches (the oldest is a part day), oldest first
+        "series": [{"day": d, "apps": {a: {"tokens": per_day[(d, a)]["tokens"], "usd": round(per_day[(d, a)]["usd"], 2)}
+                                       for a in ("claude", "codex") if (d, a) in per_day}}
+                   for d in (time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400)) for i in range(days, -1, -1))],
         "usd": round(sum(usd_model.values()), 2),
         "unpriced_tokens": sum(unpriced.values()),
         "prices": {"as_of": _prices.AS_OF, "sources": _prices.SOURCES},

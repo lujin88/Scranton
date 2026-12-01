@@ -187,6 +187,45 @@ def provider_usage(provider: str, model: str = "", usage_file: str = DEFAULTS["u
     return max(wins, key=lambda w: w["pct"]) if wins else None
 
 
+PLAN_NAMES = {"claude": "Claude", "codex": "ChatGPT", "cursor": "Cursor", "grok": "Grok", "gemini": "Gemini"}
+
+
+def plan_windows(usage_file: str = DEFAULTS["usage_file"], now: float | None = None) -> list[dict]:
+    """Every plan window Agent Monitor has numbers for, for the Usage page:
+    [{'app', 'name', 'label', 'pct', 'resets', 'age_min', 'stale'}]. Nothing is filled in: an app
+    with no numbers is not in the list."""
+    now = time.time() if now is None else now
+    try:
+        data = json.loads(Path(usage_file).expanduser().read_text("utf-8")) or {}
+    except (OSError, ValueError):
+        return []
+    out = []
+    for app, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        try:
+            updated = float(entry.get("updatedAt") or 0) / 1000.0
+        except (TypeError, ValueError):
+            continue
+        if not updated:
+            continue
+        age = (now - updated) / 60
+        for w in entry.get("windows") or []:
+            try:
+                pct = float(w.get("usedPercent"))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            resets = w.get("resetsAt")
+            resets = float(resets) if isinstance(resets, (int, float)) and resets > 0 else None
+            if resets and resets > 1e12:
+                resets /= 1000.0
+            out.append({"app": app, "name": PLAN_NAMES.get(app, app.title()), "label": str(w.get("label") or ""),
+                        "pct": max(0.0, min(100.0, pct)), "resets": resets, "age_min": round(age),
+                        # a window that has reset since the reading no longer says what is used now
+                        "stale": age > float(DEFAULTS["max_age_minutes"]) or bool(resets and resets <= now)})
+    return out
+
+
 def model_fallback(provider: str, model: str, usage_file: str = DEFAULTS["usage_file"]) -> str | None:
     """A model on the same plan that still has room, when only this model's quota is out."""
     m = str(model or "").lower()

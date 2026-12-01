@@ -60,6 +60,9 @@ def test_report_splits_by_model_and_prices_it():
     assert by[""]["priced"] is False and "usd" not in by[""]       # a reply with no real model: no price made up
     assert r["usd"] == pytest.approx(by["claude-opus-5-5"]["usd"] + by["claude-sonnet-5-5"]["usd"] + by["gpt-6-astra"]["usd"], abs=0.01)
     assert r["unpriced_tokens"] == 1000 + 1_000_000 + 10_000
+    days = r["series"]
+    assert len(days) == 8 and days[-1]["day"] == time.strftime("%Y-%m-%d")          # oldest first, today last
+    assert sum(d["apps"].get("codex", {}).get("usd", 0) for d in days) == pytest.approx(by["gpt-6-astra"]["usd"], abs=0.01)
     pm = next(a for a in r["agents"] if a["agent"] == "pm")
     assert {m["model"] for m in pm["models"]} == {"claude-opus-5-5", "claude-sonnet-5-5", ""}
     assert r["not_counted"] == ["gemdev", "web"]                    # Gemini is not counted either, and says so

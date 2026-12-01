@@ -100,6 +100,25 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-12-01: pause the whole team, Usage page
+
+Lu read OpenBot / OpenMausBot (both cloned and read; OpenBot is PolyForm Noncommercial: ideas only, no code
+copied). She asked for what can be done today; the rest waits until after her interview (Thursday).
+
+- **Pause team** (sidebar row, also `/暂停` `/恢复`): `room_settings["team_paused"]`. `AgentTrigger.gate` (agents.py)
+  is the one choke point: while paused a wake-up is written to `data/held-while-paused.jsonl` instead of the
+  teammate's queue, and handed over once, in order, on resume (the file is renamed to `.handed` first). Lu's own
+  message still wakes the teammate; jobs are not held. `_sc_due_loop` skips its ticks while paused. A turn already
+  running is not cut off. Not gated: what `wrapper.py` injects by itself (resume after a restart, the stop check).
+- **Usage** (sidebar row; shown in the Report's `#sc-report` section via `window.scReportShow`, `dataset.page`):
+  plan rings from Agent Monitor's `usage.json` (`scranton_quota.plan_windows`, `/api/scranton/usage/plans`), totals,
+  per-day stacked bars (`series` in the tokens report, days+1 entries, oldest is a part day), and Teammate / Model
+  rows with Cost / Tokens. The "By model" block added to the Report on 11-30 moved here; the Report links to it.
+- After the interview (Lu agreed, order not fixed): requests as real task objects with an owner and a state
+  (replaces guessing from message text in Activity); a hard cap on teammate-to-teammate replies per request;
+  export the team as one file without secrets.
+- I emptied `scranton_tokens.py` with `sed -n ... -i` while working; restored from git. Use python for edits.
+
 ## 2026-11-30: backup model per teammate, Report by model at API prices
 
 Lu chose A after the OpenBot video ("每人一行备用模型" + "用量按模型、折合 API 价").

@@ -558,6 +558,7 @@ def configure(cfg: dict, session_token: str = ""):
         online_checker=lambda: set(registry.get_active_names()) if registry else set(),
     )
     agents = AgentTrigger(registry, data_dir=data_dir)
+    agents.gate = _team_pause_gate
 
     # Sessions
     ROOT = Path(__file__).parent
@@ -1745,6 +1746,8 @@ async def broadcast_status():
     paused = [ch for ch in room_settings.get("channels", ["general"]) if router.is_paused(ch)]
     status["paused"] = bool(paused)
     status["paused_channels"] = paused   # Scranton: the page shows the pause card only where it's true
+    tp = _team_paused()
+    status["team_paused"] = {"since": tp["since"], "held": _team_held_count()} if tp else None
     data = json.dumps({"type": "status", "data": status})
     dead = set()
     for client in list(ws_clients):
@@ -2019,6 +2022,9 @@ async def websocket_endpoint(websocket: WebSocket):
                         continue
                     if cmd in ("/接回", "/catchup", "/catch-up"):
                         _sc_catch_up(channel)
+                        continue
+                    if cmd in ("/暂停", "/pause", "/恢复", "/resume"):
+                        await _team_set_paused(cmd in ("/暂停", "/pause"), by=sender)
                         continue
                     if cmd == "/continue":
                         # Resume the channel it was typed in (no argument resumed #general),
@@ -2671,6 +2677,8 @@ async def api_send(request: Request):
 async def get_status():
     status = agents.get_status()
     status["paused"] = any(router.is_paused(ch) for ch in room_settings.get("channels", ["general"]))
+    tp = _team_paused()
+    status["team_paused"] = {"since": tp["since"], "held": _team_held_count()} if tp else None
     return status
 
 
@@ -3771,6 +3779,13 @@ async def scranton_report_changes(request: Request):
     room_settings["report_changes"] = sorted(cur.values(), key=lambda c: c["at"])[-40:]
     _save_settings()
     return JSONResponse({"changes": room_settings["report_changes"]})
+
+
+@app.get("/api/scranton/usage/plans")
+async def scranton_usage_plans():
+    """Plan windows (how full, when they reset) as Agent Monitor last read them."""
+    usage_file = _sc_quota.settings(config).get("usage_file") or _sc_quota.DEFAULTS["usage_file"]
+    return JSONResponse({"plans": await asyncio.to_thread(_sc_quota.plan_windows, usage_file)})
 
 
 @app.get("/api/scranton/report/tokens")
@@ -5700,6 +5715,89 @@ def _label_of(handle: str) -> str:
 def _sc_stall_guard(): pass   # holds .at: when the presence loop last ran
 
 
+# ---- Pause the whole team (Lu, 12-01: keep what is left of the plans for her own work) ----
+# One switch. While it is on nobody is woken: a wake-up for a teammate is kept in a file and handed
+# over, in order, when she resumes. What a teammate is in the middle of is not cut off: that turn
+# ends, and what it hands on is kept. Her own message to a teammate still goes through.
+def _team_paused() -> dict | None:
+    p = room_settings.get("team_paused")
+    return p if isinstance(p, dict) and p.get("since") else None
+
+
+def _team_held_file() -> Path:
+    return Path((config or {}).get("server", {}).get("data_dir", "./data")) / "held-while-paused.jsonl"
+
+
+def _team_pause_gate(agent_name: str, message: str, channel: str, kwargs: dict) -> bool:
+    if not _team_paused():
+        return False
+    import mcp_bridge
+    sender = message.split(":")[0].strip() if ":" in message else ""
+    if sender and sender == mcp_bridge._owner_name():
+        return False
+    row = {"agent": agent_name, "message": message, "channel": channel, "at": time.time()}
+    if isinstance(kwargs.get("prompt"), str) and kwargs["prompt"].strip():
+        row["prompt"] = kwargs["prompt"]
+    if kwargs.get("thread") is not None:
+        row["thread"] = kwargs["thread"]
+    f = _team_held_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with open(f, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return True
+
+
+def _team_held_count() -> int:
+    try:
+        return sum(1 for ln in _team_held_file().read_text("utf-8").splitlines() if ln.strip())
+    except OSError:
+        return 0
+
+
+async def _team_set_paused(on: bool, by: str = "") -> dict:
+    """Turn the pause on or off. Off hands over what was kept, once each."""
+    was = _team_paused()
+    if on:
+        if not was:
+            room_settings["team_paused"] = {"since": time.time(), "by": by}
+            _save_settings()
+            store.add("system", "The whole team is paused. Nobody starts new work until you resume; "
+                                "what they are sent meanwhile is kept for them.", msg_type="system", channel="general")
+        await broadcast_status()
+        return {"paused": True, "held": _team_held_count()}
+    room_settings.pop("team_paused", None)
+    _save_settings()
+    f, sent, seen = _team_held_file(), 0, set()
+    try:
+        rows = [json.loads(ln) for ln in f.read_text("utf-8").splitlines() if ln.strip()]
+    except (OSError, ValueError):
+        rows = []
+    try:
+        f.rename(f.with_suffix(".handed"))      # before delivering: a crash must not hand them over twice
+    except OSError:
+        pass
+    for r in rows:
+        key = (r.get("agent"), r.get("channel"), r.get("message"))
+        if key in seen or not r.get("agent"):
+            continue
+        seen.add(key)
+        kw = {k: r[k] for k in ("prompt", "thread") if k in r}
+        await agents.trigger(r["agent"], message=r.get("message") or "", channel=r.get("channel") or "general", **kw)
+        sent += 1
+    if was:
+        store.add("system", f"The team is working again. {sent} message{'s' if sent != 1 else ''} kept during the pause "
+                            f"{'were' if sent != 1 else 'was'} handed over." if sent else "The team is working again.",
+                  msg_type="system", channel="general")
+    await broadcast_status()
+    return {"paused": False, "handed": sent}
+
+
+@app.post("/api/scranton/team/pause")
+async def scranton_team_pause(request: Request):
+    body = await request.json()
+    return JSONResponse({"ok": True, **(await _team_set_paused(bool(body.get("paused")), by="owner"))})
+
+
 def _paused_channels() -> set:
     return set(room_settings.get("paused_channels") or [])
 
@@ -6211,6 +6309,9 @@ async def _sc_due_loop():
     tick = 0
     while True:
         tick += 1
+        if _team_paused():          # no nudges, no overdue notes, no merge-card reminders while paused
+            await asyncio.sleep(60)
+            continue
         if tick % 10 == 1:
             try:
                 await _sc_board_tick()

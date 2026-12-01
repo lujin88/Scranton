@@ -152,4 +152,6 @@ Her own headings in the sidebar, below the ungrouped channels: `.sc-group-head` 
 
 **Teammate panel, Identity**: rows in this order: Runs on, Model, Backup model, Thinking. "Backup model" lists the same models minus the current one, with "None" first. One note under the card, no per-row help text.
 
-**Report, by model**: same row as "By teammate" (`.sc-rp-row.static`: name + app tag, one small line, bar, number). Dollars are written "$19.22 at API prices"; a model without a list price says "No price on file", never a guessed number. The sentence above the list says it is a comparison, not a bill.
+**Usage page**: opens from the sidebar in the same full-page section as the Report (same head, same column). Top to bottom: Plans (one 56px ring per plan window: accent, amber from 80%, red from 95%, grey and dimmed when the reading is old), two totals in one card, "Per day" stacked bars (Claude `--ds-accent` under ChatGPT `--ds-online`, legend below, exact numbers in the tooltip), "Who used it" rows. The switches (7/30 days, Cost/Tokens, Teammate/Model) are `.sc-tabs` at the right of each heading. A model without a list price shows "–" and is named in the footnote, never a guessed number.
+
+**Pause team**: a sidebar row that turns amber and reads "Resume team" while on, and the loop-guard card (`#sc-team-pause`, same look as `#sc-pause-dock`) above the composer in every channel with one primary button.

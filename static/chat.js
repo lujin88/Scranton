@@ -677,6 +677,7 @@ function handleServerEvent(event) {
     } else if (event.type === 'status') {
         updateStatus(event.data);
         if (window.scSetPaused) window.scSetPaused(event.data && event.data.paused_channels);
+        if (window.scSetTeamPaused) window.scSetTeamPaused(event.data && event.data.team_paused);
     } else if (event.type === 'typing') {
         updateTyping(event.agent, event.active);
     } else if (event.type === 'settings') {

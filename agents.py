@@ -29,9 +29,22 @@ class AgentTrigger:
             for name, info in instances.items()
         }
 
+    # Scranton: while Lu has the whole team paused, a wake-up is kept here and handed over on resume
+    # (app.py sets `gate`). Returns True when it kept the message.
+    gate = None
+
+    def _held(self, agent_name: str, message: str, channel: str, kwargs: dict) -> bool:
+        try:
+            return bool(self.gate and self.gate(agent_name, message, channel, kwargs))
+        except Exception:
+            log.exception("pause gate failed; delivering")
+            return False
+
     async def trigger(self, agent_name: str, message: str = "", channel: str = "general",
                       job_id: int | None = None, **kwargs):
         """Write to the agent's queue file. The worker terminal picks it up."""
+        if job_id is None and self._held(agent_name, message, channel, kwargs):
+            return
         queue_file = self._data_dir / f"{agent_name}_queue.jsonl"
         self._data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -65,6 +78,8 @@ class AgentTrigger:
     def trigger_sync(self, agent_name: str, message: str = "", channel: str = "general",
                      job_id: int | None = None, **kwargs):
         """Synchronous version of trigger — writes to queue file without async."""
+        if job_id is None and self._held(agent_name, message, channel, kwargs):
+            return
         queue_file = self._data_dir / f"{agent_name}_queue.jsonl"
         self._data_dir.mkdir(parents=True, exist_ok=True)
 
