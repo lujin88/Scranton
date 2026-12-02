@@ -2400,11 +2400,17 @@ const VISUAL_BRIEF = `【视觉需求】@visual
 5. 交付（静态图 / 动效 / 视频；1 个还是 3 个方向）：
 6. 动效（什么触发 → 怎么动 → 多长 → 循环吗）：
 7. 上次哪里不对：`;
-function insertVisualBrief() {
+async function insertVisualBrief() {
     const input = document.getElementById('input');
     if (!input) return;
     const had = input.value.trim().replace(/^\/(视觉|visual)\s*/i, '');
-    input.value = VISUAL_BRIEF + (had ? `\n补充：${had}` : '');
+    // addressed to the designer who has this project, so she does not have to remember who that is
+    let to = 'visual';
+    try {
+        const r = await fetch(`/api/scranton/visual-brief?channel=${encodeURIComponent(window.activeChannel || 'general')}`, { headers: { 'X-Session-Token': window.SESSION_TOKEN } }).then((x) => x.json());
+        if (r && r.to) to = r.to;
+    } catch (_) { /* keep the default */ }
+    input.value = VISUAL_BRIEF.replace('@visual', '@' + to) + (had ? `\n补充：${had}` : '');
     const at = input.value.indexOf('1. 哪里：') + '1. 哪里：'.length;
     input.focus();
     input.setSelectionRange(at, at);

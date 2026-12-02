@@ -3816,6 +3816,23 @@ async def scranton_report_changes(request: Request):
     return JSONResponse({"changes": room_settings["report_changes"]})
 
 
+def _visual_brief_to(channel: str) -> str:
+    """The designer a visual brief written in this channel goes to (Lu, 12-02: "我是@项目经理还是…")."""
+    team = (config or {}).get("team", {})
+    vb = team.get("visual_brief") or {}
+    agents_cfg = (config or {}).get("agents", {})
+    pick = (vb.get("channels") or {}).get(channel)
+    if not pick and channel in ((team.get("low_priority") or {}).get("channels") or []):
+        pick = vb.get("low_priority")
+    pick = pick or vb.get("default") or "visual"
+    return pick if pick in agents_cfg else ("visual" if "visual" in agents_cfg else "pm")
+
+
+@app.get("/api/scranton/visual-brief")
+async def scranton_visual_brief(channel: str = "general"):
+    return JSONResponse({"to": _visual_brief_to(channel)})
+
+
 @app.get("/api/scranton/usage/plans")
 async def scranton_usage_plans():
     """Plan windows (how full, when they reset) as Agent Monitor last read them."""

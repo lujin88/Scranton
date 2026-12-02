@@ -95,3 +95,16 @@ def test_plan_windows_show_only_what_agent_monitor_read(tmp_path):
     assert got[("claude", "5-hour")]["stale"] is True          # it has reset since the reading
     assert got[("cursor", "Month")]["stale"] is True and got[("cursor", "Month")]["resets"] is None
     assert q.plan_windows(str(tmp_path / "missing.json")) == []
+
+
+def test_visual_brief_goes_to_the_designer_of_that_project(monkeypatch):
+    import app
+    cfg = {"agents": {"visual": {}, "visual2": {}, "visintern": {}, "pm": {}},
+           "team": {"low_priority": {"channels": ["ai-pet"]},
+                    "visual_brief": {"default": "visual2", "low_priority": "visintern", "channels": {"lu-portfolio": "visual"}}}}
+    monkeypatch.setattr(app, "config", cfg)
+    assert app._visual_brief_to("lu-portfolio") == "visual"
+    assert app._visual_brief_to("ai-pet") == "visintern"
+    assert app._visual_brief_to("gratula") == "visual2"
+    cfg["agents"].pop("visual2")                                   # a name that is not on the team is never filled in
+    assert app._visual_brief_to("gratula") == "visual"

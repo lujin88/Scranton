@@ -90,6 +90,13 @@ times = ["09:00", "18:00"]
 window_minutes = 45
 except_channels = ["lu-portfolio", "client-advisory-html", "client-advisory-slid", "eon-slide", "general", "scranton-feedback"]
 
+# Who a 【视觉需求】 (/视觉) is addressed to, by channel: the same split as in the PM's card.
+# Low-priority channels go to the intern; anything not listed goes to `default`.
+[team.visual_brief]
+default = "visual2"
+low_priority = "visintern"
+channels = { "lu-portfolio" = "visual", "client-advisory-html" = "visual", "client-advisory-slid" = "visual", "eon-slide" = "visual" }
+
 [team.first_review]
 # A PR goes to this teammate before QA. Someone other than QA, the reviewer or the project manager
 # who sends a PR to @qa is told to send it to the reviewer first, unless the reviewer already
