@@ -100,6 +100,22 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-12-02: browser click-through, visual brief
+
+- Lu asked whether changes were verified end to end in a browser. Before today: Playwright screenshots on sample
+  data and API reads on the mini, no click-through of error paths. Done now on a local copy (23 checks): answer a
+  question that sits in a thread from Activity and see the row leave; pause, reload, resume with the server
+  unreachable in between; Usage with slow, empty and failing data; backup model pick, reload, clear. It found two
+  things, both fixed: no "Saved." after picking a backup model (the team reload redrew the panel), and a server
+  error on Usage read "No token data found". Not clicked through: a real limit hit using the backup model, and the
+  hand-over of kept messages on resume (unit tests only). The script was a one-off in /tmp; it seeds and restores
+  `data/`, so it is not in the repo.
+- **Visual brief** (`/视觉`, `/visual`, ⌥⇧V): fills the message box with a form, sends nothing. Three required lines
+  (where, what it should achieve, 1–3 reference pictures with what to take and what not), four optional. One line
+  in the five designer role cards: on a 【视觉需求】 ask for what is missing in one choices card, small samples first
+  (2–3 thumbnails, or 4 keyframes for motion and video), full version after she picks, hand over side by side with
+  her reference. This is role-card text, not a check in `mcp_bridge.py`; a check waits until after her interview.
+
 ## 2026-12-01: pause the whole team, Usage page
 
 Lu read OpenBot / OpenMausBot (both cloned and read; OpenBot is PolyForm Noncommercial: ideas only, no code

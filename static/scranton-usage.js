@@ -117,7 +117,7 @@
         if (last) { s.querySelector('.sc-us')?.classList.add('loading'); } else paint(s, 'Reading Claude Code and Codex logs on this Mac…');
         const [p, t] = await Promise.all([
             api('/api/scranton/usage/plans').catch(() => null),
-            api(`/api/scranton/report/tokens?days=${want}`).catch(() => null),
+            api(`/api/scranton/report/tokens?days=${want}`).catch(() => ({ failed: true })),
         ]);
         if (mine !== seq || s.dataset.page !== 'usage' || s.classList.contains('hidden')) return;
         plans = (p && p.plans) || [];
@@ -126,7 +126,8 @@
             setTimeout(() => { if (mine === seq) load(s); }, 4000);
             return;
         }
-        if (!t || !t.available) { last = null; paint(s, 'No token data found for this period.'); return; }
+        if (!t || t.failed) { last = null; paint(s, 'Could not read usage just now. Close this page and open it again.'); return; }
+        if (!t.available) { last = null; paint(s, 'No token data found for this period.'); return; }
         last = t;
         paint(s);
     }

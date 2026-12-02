@@ -2381,9 +2381,39 @@ const SLASH_COMMANDS = [
     { cmd: '/poetry sonnet', desc: 'Agents write a sonnet about the codebase', broadcast: true },
     { cmd: '/summary', desc: 'Summarize recent messages — tag an agent (e.g. /summary @claude)', broadcast: false, needsMention: true },
     { cmd: '/summarise', desc: 'Summarize recent messages — tag an agent (e.g. /summarise @claude)', broadcast: false, needsMention: true, hidden: true },
+    { cmd: '/视觉', desc: 'Visual brief: fill three lines, the designer asks for the rest (⌥⇧V)', broadcast: false },
+    { cmd: '/visual', desc: 'Visual brief', broadcast: false, hidden: true },
     { cmd: '/continue', desc: 'Resume after loop guard pauses', broadcast: false },
     { cmd: '/clear', desc: 'Clear messages in current channel', broadcast: false },
 ];
+
+// Scranton (Lu, 12-02: "请给我格式，视觉方面的…必须要输入的是什么，参考图片，细节可以写什么。做成快捷键").
+// Most picture rework came from a request that left out where, what for, or a reference. The three
+// lines under 必填 are hers; a designer who gets this asks for whatever is missing before drawing.
+const VISUAL_BRIEF = `【视觉需求】@visual
+必填
+1. 哪里：
+2. 要达到什么（看的人该看懂或感觉到什么，一句话）：
+3. 参考图（贴 1–3 张）。要它的：　　不要它的：
+可选（不写，设计师会问）
+4. 不能动的（结构、文案、颜色、角色长相）：
+5. 交付（静态图 / 动效 / 视频；1 个还是 3 个方向）：
+6. 动效（什么触发 → 怎么动 → 多长 → 循环吗）：
+7. 上次哪里不对：`;
+function insertVisualBrief() {
+    const input = document.getElementById('input');
+    if (!input) return;
+    const had = input.value.trim().replace(/^\/(视觉|visual)\s*/i, '');
+    input.value = VISUAL_BRIEF + (had ? `\n补充：${had}` : '');
+    const at = input.value.indexOf('1. 哪里：') + '1. 哪里：'.length;
+    input.focus();
+    input.setSelectionRange(at, at);
+    input.dispatchEvent(new Event('input', { bubbles: true }));     // the box grows to fit
+}
+window.scInsertVisualBrief = insertVisualBrief;
+document.addEventListener('keydown', (e) => {
+    if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyV') { e.preventDefault(); insertVisualBrief(); }
+});
 
 let slashMenuIndex = 0;
 let slashMenuVisible = false;
@@ -2710,6 +2740,7 @@ function sendMessage() {
     // Prepend active mention toggles if the message doesn't already mention them
     // Skip for non-broadcast slash commands (e.g. /clear, /continue)
     let skipMentions = false;
+    if (/^\/(视觉|visual)(\s|$)/i.test(text)) { insertVisualBrief(); return; }   // fills the box, sends nothing
     if (text.startsWith('/')) {
         const cmdWord = text.split(/\s/)[0].toLowerCase();
         const matchedCmd = SLASH_COMMANDS.find(c => c.cmd.startsWith(cmdWord) || cmdWord.startsWith(c.cmd.split(/\s/)[0]));
