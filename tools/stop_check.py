@@ -137,10 +137,15 @@ def _state(agent: str) -> Path:
     return d / f"{re.sub(r'[^A-Za-z0-9_-]', '', agent) or 'agent'}.json"
 
 
-def _log(agent: str, cwd: Path, result: str, n: int) -> None:
+def _log(agent: str, cwd: Path, result: str, n: int, found: list[str] | None = None) -> None:
     try:
+        row = {"ts": int(time.time()), "agent": agent, "repo": cwd.name, "result": result, "findings": n}
+        if found:
+            # what it found, so a run of "let-through" can be read afterwards (12-02: 61 of them on
+            # the same 8 findings, and the log could not say what they were)
+            row["what"] = [str(x)[:200] for x in found[:5]]
         with (ROOT / "data" / "stop-check" / "log.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"ts": int(time.time()), "agent": agent, "repo": cwd.name, "result": result, "findings": n}) + "\n")
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:
         pass
 
@@ -164,8 +169,8 @@ def run(agent: str, payload: dict) -> tuple[int, str]:
     except (OSError, ValueError):
         st = {}
     mine = st.get(str(cwd)) or {}
-    if mine.get("passed") == key:
-        return 0, ""
+    if mine.get("passed") == key or mine.get("let") == key:
+        return 0, ""                               # same change as last time: do not run tsc again
     blocks = int(mine.get("blocks", 0)) if mine.get("key") == key else 0
     changed = [ln for ln in _git(cwd, "diff", "--name-only", base, "--", ".").splitlines() if ln.strip()]
     found = type_findings(cwd, changed) + size_findings(cwd, base, diff, tokens(cwd))
@@ -175,11 +180,15 @@ def run(agent: str, payload: dict) -> tuple[int, str]:
         _log(agent, cwd, "pass", 0)
         return 0, ""
     if blocks >= MAX_BLOCKS:
-        _log(agent, cwd, "let-through", len(found))
+        # Sent back twice and still there: let it finish, once. Before 12-02 every later stop on the
+        # same change ran the checks again (tsc can take minutes) and let it through again.
+        st[str(cwd)] = {"let": key}
+        sf.write_text(json.dumps(st), "utf-8")
+        _log(agent, cwd, "let-through", len(found), found)
         return 0, ""
     st[str(cwd)] = {"key": key, "blocks": blocks + 1}
     sf.write_text(json.dumps(st), "utf-8")
-    _log(agent, cwd, "sent-back", len(found))
+    _log(agent, cwd, "sent-back", len(found), found)
     msg = ("Not finished: Scranton checked what your branch changed and found this. Fix it before you hand in or reply "
            "(if one is not yours to fix, say so in your hand-in).\n" + "\n".join(found))
     return 2, msg

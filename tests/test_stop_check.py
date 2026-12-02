@@ -39,6 +39,10 @@ def test_a_raw_font_size_is_sent_back_twice_then_let_through(tmp_path, monkeypat
     assert sc.run("dev", {"cwd": str(r)}) == (0, "")                               # third time: not a trap
     log = [json.loads(x) for x in (tmp_path / "scranton" / "data" / "stop-check" / "log.jsonl").read_text().splitlines()]
     assert [x["result"] for x in log] == ["sent-back", "sent-back", "let-through"]
+    assert any("89px" in w for w in log[-1]["what"])                               # the log says what it was
+    # the same change again: not checked again, not logged again (12-02: 61 identical let-throughs)
+    assert sc.run("dev", {"cwd": str(r)}) == (0, "")
+    assert len((tmp_path / "scranton" / "data" / "stop-check" / "log.jsonl").read_text().splitlines()) == 3
 
 
 def test_tokens_and_a_stated_reason_pass_and_an_unchanged_branch_is_not_rechecked(tmp_path, monkeypatch):
