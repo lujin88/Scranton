@@ -3,6 +3,10 @@ import time
 
 import scranton_said as S
 
+import time as _time
+T0 = int(_time.time()) - 3600      # recent: the store drops what is older than KEEP_DAYS
+
+
 
 def _m(i, text, ch="slides", ago=0, atts=None, sender="Lu"):
     return {"id": i, "text": text, "channel": ch, "timestamp": time.time() - ago, "sender": sender,
@@ -89,14 +93,14 @@ def test_an_assignment_that_cites_her_message_carries_her_words_and_pictures(tmp
 def test_a_result_waits_for_her_verdict(tmp_path):
     import scranton_said as S
     said = S.Said(tmp_path / "said.json")
-    said.add({"id": 10, "sender": "Lu", "text": "@pm 首页的气球放大一点，别被裁掉", "channel": "p", "timestamp": 1795000000})
-    said.add({"id": 11, "sender": "Lu", "text": "@pm 好的", "channel": "p", "timestamp": 1795000001})
-    assert said.mark_done([10, 11, 99], 20, "visual", now=1795000100) == [10]       # "好的" is not an instruction
-    assert [c["id"] for c in said.to_check(now=1795000200)] == [10] and said.get(10)["state"] == "taken"
+    said.add({"id": 10, "sender": "Lu", "text": "@pm 首页的气球放大一点，别被裁掉", "channel": "p", "timestamp": T0 + 0})
+    said.add({"id": 11, "sender": "Lu", "text": "@pm 好的", "channel": "p", "timestamp": T0 + 1})
+    assert said.mark_done([10, 11, 99], 20, "visual", now=T0 + 100) == [10]       # "好的" is not an instruction
+    assert [c["id"] for c in said.to_check(now=T0 + 200)] == [10] and said.get(10)["state"] == "taken"
     back = said.verdict(10, False, "还是被裁了")
-    assert back["rounds"] == 1 and back["last_no"] == {"msg": 20, "by": "visual", "note": "还是被裁了"} and said.to_check(now=1795000300) == []
-    assert said.mark_done([10], 21, "visual", now=1795000400) == [10]               # shown again
-    assert said.accept_result(21) == [10] and said.get(10)["verdict"] == "ok" and said.to_check(now=1795000500) == []
+    assert back["rounds"] == 1 and back["last_no"] == {"msg": 20, "by": "visual", "note": "还是被裁了"} and said.to_check(now=T0 + 300) == []
+    assert said.mark_done([10], 21, "visual", now=T0 + 400) == [10]               # shown again
+    assert said.accept_result(21) == [10] and said.get(10)["verdict"] == "ok" and said.to_check(now=T0 + 500) == []
     assert said.mark_done([10], 22, "visual") == []                                  # finished stays finished
     assert said.verdict(11, True) is None
 
@@ -130,14 +134,14 @@ def test_answer_in_chat_takes_a_result_off_her_list(tmp_path):
     import scranton_said as S
     said = S.Said(tmp_path / "said.json")
     for i in (1, 2, 3):
-        said.add({"id": i, "sender": "Lu", "text": f"@pm 第 {i} 页的标题往左移一点对齐", "channel": "p", "timestamp": 1795000000})
+        said.add({"id": i, "sender": "Lu", "text": f"@pm 第 {i} 页的标题往左移一点对齐", "channel": "p", "timestamp": T0 + 0})
     said.mark_done([1], 20, "visual"); said.mark_done([2], 21, "visual"); said.mark_done([3], 22, "pm")
     assert said.waiting_results("p") == {20: "visual", 21: "visual", 22: "pm"}
     assert said.answered_in_chat([20], "no", 30, "还是没对齐") == [1]
     assert said.get(1)["rounds"] == 1 and said.get(1)["last_no"]["in_chat"] == 30
     assert said.answered_in_chat([21], "ok", 31) == [2] and said.get(2)["verdict"] == "ok"
     assert said.answered_in_chat([22], "seen", 32) == [3]
-    assert said.to_check(now=1795000100) == [] and said.waiting_results("p") == {}
+    assert said.to_check(now=T0 + 100) == [] and said.waiting_results("p") == {}
     assert said.first_time(7)["judged"] == 2                      # "seen" is not a judgement
     assert said.mark_done([3], 40, "pm") == [3]                    # a later result is checked again
     assert [c["id"] for c in said.to_check()] == [3]
