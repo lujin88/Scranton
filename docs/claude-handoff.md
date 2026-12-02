@@ -116,6 +116,15 @@ busy with work that needs no decision from her, and not to produce more for her 
   (2–3 thumbnails, or 4 keyframes for motion and video), full version after she picks, hand over side by side with
   her reference. This is role-card text, not a check in `mcp_bridge.py`; a check waits until after her interview.
 
+- **Activity "Not yet" → "Needs changes"** (Lu, 12-02: "not yet 是什么意思？"): it used to send "还不行，我在这个 channel
+  里说哪里要改。" at once, and the teammate then waited or guessed. Now it only starts the answer with 「还不行：」
+  and puts the cursor there; Enter with nothing added sends nothing. Clicked through in a browser.
+- `/视觉` fills in the designer by channel (`[team.visual_brief]`, `/api/scranton/visual-brief`).
+- Stop check (`tools/stop_check.py`): it is already a Claude Code Stop hook in each teammate's own settings (I told Lu
+  otherwise on 12-02 and corrected it). Fixed: a change let through after two send-backs was re-checked on every
+  later stop (61 of 78 log lines); the log now records what was found (`what`). Only `dev` is covered since webdev
+  moved to Cursor; no run since 11-29.
+
 ## 2026-12-01: pause the whole team, Usage page
 
 Lu read OpenBot / OpenMausBot (both cloned and read; OpenBot is PolyForm Noncommercial: ideas only, no code

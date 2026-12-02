@@ -567,7 +567,7 @@
                     + `<button type="button" class="sc-typebox-send sc-inbox-send" disabled data-tip="Send (Enter)" aria-label="Send">${ic('enter', 18)}</button></div>`
                     + `<div class="sc-inbox-answer-foot">`
                     // one-click answers for the common cases, so finished work does not need typing
-                    + (r.state === 'waiting_lu' ? `<button type="button" class="sc-btn sm" data-quick="可以，就这样。">Looks good</button><button type="button" class="sc-btn sm" data-quick="还不行，我在这个 channel 里说哪里要改。">Not yet</button>` : '')
+                    + (r.state === 'waiting_lu' ? `<button type="button" class="sc-btn sm" data-quick="可以，就这样。">Looks good</button><button type="button" class="sc-btn sm" data-change="还不行：">Needs changes</button>` : '')
                     // a row nobody has touched for hours: one click asks whoever holds it
                     + (r.state === 'stalled' ? `<button type="button" class="sc-btn sm" data-quick="还在做吗？一句话说做到哪、卡在哪。">Still on it?</button>` : '')
                     + `<button type="button" class="sc-btn sm sc-inbox-go">Open #${esc(r.channel)}</button></div></div>` : '');
@@ -588,6 +588,9 @@
                 setTimeout(grow, 0);
                 const go = () => {
                     const v = ta.value.trim();
+                    // "Needs changes" only starts the sentence: without what to change, the teammate
+                    // waits or guesses (Lu, 12-02: "not yet 是什么意思？").
+                    if (/^还不行[:：]?$/.test(v)) { ta.focus(); if (window.scToast) window.scToast('Say what needs to change, then press Enter.'); return; }
                     if (!v || !window.ws || window.ws.readyState !== 1) { if (window.scToast) window.scToast('Not connected. Try again in a moment.'); return; }
                     window.ws.send(JSON.stringify({ type: 'message', text: `@${to} 行 ${ids}：${v}`, sender: window.username, channel: r.channel, attachments: [] }));
                     rowDraft.delete(key); openRow = '';
@@ -597,6 +600,12 @@
                 };
                 send.addEventListener('click', go);
                 el.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => { ta.value = b.dataset.quick; go(); }));
+                el.querySelectorAll('[data-change]').forEach((b) => b.addEventListener('click', () => {
+                    if (!ta.value.startsWith(b.dataset.change)) ta.value = b.dataset.change + ta.value;
+                    ta.placeholder = 'What needs to change?';
+                    rowDraft.set(key, ta.value); send.disabled = false; grow();
+                    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+                }));
                 ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
                 el.querySelector('.sc-inbox-go').addEventListener('click', () => {
                     window.scCloseInbox();
