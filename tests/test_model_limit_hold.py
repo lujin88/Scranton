@@ -48,8 +48,8 @@ class _Req:
 def _setup(monkeypatch, tmp_path, hold):
     import app
     posted, restarted, overrides = [], [], []
-    monkeypatch.setattr(app, "config", {"agents": {"gemdev": {"command": "agy", "model": "gemini-4-argon"},
-                                                   "scout": {"command": "agy", "model": "gemini-4-argon"}},
+    monkeypatch.setattr(app, "config", {"agents": {"gemdev": {"command": "agy", "model": "gemini-4-hydrogen-high"},
+                                                   "scout": {"command": "agy", "model": "gemini-4-hydrogen-high"}},
                                         "team": {"model_limit": {"hold": hold}}, "server": {"data_dir": str(tmp_path)}})
     monkeypatch.setattr(app, "_MODEL_FB", tmp_path / "fb.json")
     class _Reg:
@@ -92,6 +92,6 @@ def test_pr_coder_waits_and_pm_is_told_once(monkeypatch, tmp_path):
 def test_other_gemini_teammates_still_move_down(monkeypatch, tmp_path):
     app, posted, restarted, overrides = _setup(monkeypatch, tmp_path, ["gemdev"])
     out = _check(app, "scout")
-    assert out["action"] == "switched" and out["model"] == "gemini-3.8-flash"
-    assert overrides == [("scout", "model", "gemini-3.8-flash")]
+    assert out["action"] == "switched" and out["model"] == "gemini-4-carbon-medium"
+    assert overrides == [("scout", "model", "gemini-4-carbon-medium")]
     assert posted[0][0] == "scout" and posted[0][2]["metadata"] == {"auto": True}

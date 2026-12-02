@@ -14,7 +14,7 @@ class GeminiProvider(unittest.TestCase):
         self.assertEqual(scranton_team.provider_of("agy"), "gemini")
         self.assertEqual(scranton_team.provider_of("/Users/lu/.local/bin/agy"), "gemini")
         self.assertEqual(scranton_team.COMMANDS["gemini"], "agy")
-        self.assertIn("gemini-4-argon", [m[0] for m in scranton_team.PROVIDERS["gemini"]["models"]])
+        self.assertIn("gemini-4-hydrogen-high", [m[0] for m in scranton_team.PROVIDERS["gemini"]["models"]])
         self.assertEqual(scranton_team.EFFORTS_BY["gemini"], ("low", "medium", "high"))
 
     def test_each_gemini_teammate_gets_its_own_entry_in_agys_config(self):
