@@ -2167,3 +2167,10 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 .sc-us-nums b { font-weight: 600; font-size: var(--ds-fs-md); color: var(--ds-text); }
 .sc-us-nums small { font-size: var(--ds-fs-sm); color: var(--ds-text-2); }
 @media (max-width: 700px) { .sc-us-total { grid-template-columns: 1fr; } .sc-us .sc-rp-bar { display: none; } }
+
+/* Settings: one right edge (Lu, 12-02: "没有 pixel precise…根本没有 align"). The header row used to keep
+   48px free for the close button, so "Add agent" stopped 48px short of the table under it. Now the
+   button, the table and the close glyph end on the same line (32px from the pane edge); the header
+   sits 20px lower so the button clears the close button above it. */
+#sc-settings .sc-st-head.sc-st-head-row, .sc-st .sc-st-body > header.sc-st-head-row { padding-right: 0 !important; margin-top: 20px; }
+@media (min-width: 761px) { .sc-st-x { right: 21px !important; } }   /* 32px box; the strokes of the × end 10px inside it, so they land on the 32px line */
