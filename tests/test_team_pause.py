@@ -78,6 +78,30 @@ def test_jobs_are_not_held(room):
     assert len(q("dev")) == 1
 
 
+def test_a_stopped_teammate_is_not_started_while_paused(room, monkeypatch):
+    """The gate keeps the message, but _wake_teammate used to call ensure_running first, so a
+    mention of a stopped intern still booted them and spent the plan."""
+    app, ag, q, posted, tmp = room
+    monkeypatch.setitem(app.config, "agents", {"dev": {}})
+    started = []
+
+    class _Ops:
+        @staticmethod
+        def ensure_running(names, c):
+            started.extend(names)
+            return {"started": list(names), "failed": {}}
+
+    monkeypatch.setattr(app, "_scranton_ops", _Ops)
+    monkeypatch.setattr(app, "_report_start", lambda *a, **k: None)
+    ag.is_available = lambda n: False
+    run = asyncio.run
+    run(app._team_set_paused(True))
+    run(app._wake_teammate("dev", "pm: @dev 做行 4", "lu-portfolio"))
+    assert started == [] and app._team_held_count() == 1 and q("dev") == []
+    run(app._wake_teammate("dev", "Lu: @dev 只改这一个字", "lu-portfolio"))
+    assert started == ["dev"] and len(q("dev")) == 1
+
+
 def test_plan_windows_show_only_what_agent_monitor_read(tmp_path):
     import time
     import scranton_quota as q

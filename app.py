@@ -1731,15 +1731,20 @@ async def _wake_teammate(target: str, chat_msg: str, channel: str, custom_prompt
         if target == _sc_grok.HANDLE:
             return   # Grok Bot isn't a CLI here: it reads its mentions with `scranton.sh grok mentions`
         available = agents.is_available(target)
+        # The pause gate keeps the message; starting them here still spends the plan Lu paused
+        # to keep (12-02: PM @-ed a stopped intern, ensure_running ran before trigger).
+        sender = chat_msg.split(":")[0].strip() if ":" in chat_msg else ""
+        hold_without_start = bool(_team_paused()) and sender != mcp_bridge._owner_name()
         if not available and target in (config or {}).get("agents", {}):
-            # Scranton: @-ing a teammate who isn't running starts them; the message waits in
-            # their queue (kept across the start), and they join this channel.
-            res = await asyncio.to_thread(_scranton_ops.ensure_running, [target], config)
-            if target in res.get("failed", {}):
-                _report_start(res, channel, "mentioned")
-                return
-            if res.get("started"):
-                _report_start(res, channel, "mentioned")
+            if not hold_without_start:
+                # Scranton: @-ing a teammate who isn't running starts them; the message waits in
+                # their queue (kept across the start), and they join this channel.
+                res = await asyncio.to_thread(_scranton_ops.ensure_running, [target], config)
+                if target in res.get("failed", {}):
+                    _report_start(res, channel, "mentioned")
+                    return
+                if res.get("started"):
+                    _report_start(res, channel, "mentioned")
         elif not available:
             store.add("system", f"{target} isn't on the team, so nobody got this.", msg_type="system", channel=channel)
             return
@@ -5454,12 +5459,15 @@ async def _sc_api_back_loop():
     If the plan is still out, they hit the limit again and come straight back to the key."""
     await asyncio.sleep(20)
     try:
-        await _sc_api_heal()   # on start too: a teammate left on a key by an older version comes back
+        if not _team_paused():
+            await _sc_api_heal()   # on start too: a teammate left on a key by an older version comes back
     except Exception:
         _log_rate_limited("api heal failed")
     while True:
         await asyncio.sleep(300)
         try:
+            if _team_paused():
+                continue
             await _sc_api_heal()
             for name in _sc_keys.due_back():
                 _sc_keys.end_api(name)
