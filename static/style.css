@@ -2182,7 +2182,7 @@ body.channels-in-sidebar #channel-bar {
     background: var(--white-08);
     padding: 1px 5px;
     border-radius: 3px;
-    font-size: 0.9em;
+    font-size: 13px;   /* on the type scale; 0.9em of 15px was 13.5 (12-03) */
 }
 
 .msg-text pre {
@@ -2249,7 +2249,7 @@ body.channels-in-sidebar #channel-bar {
 .msg-text table {
     border-collapse: collapse;
     margin: 6px 0;
-    font-size: 0.9em;
+    font-size: 13px;
 }
 
 .msg-text th, .msg-text td {

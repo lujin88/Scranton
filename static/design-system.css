@@ -94,6 +94,8 @@
 
     /* ---- Spacing (4px base) ---- */
     --ds-1: 4px; --ds-2: 8px; --ds-3: 12px; --ds-4: 16px; --ds-5: 24px; --ds-6: 32px; --ds-7: 48px;
+    /* in-between steps for controls (Lu, 12-03, A): button padding 6/14, list and nav rows 10 */
+    --ds-1h: 6px; --ds-2h: 10px; --ds-3h: 14px;
 
     /* ---- Radius (kept from v1: soft, not pill-round) ---- */
     --ds-r-control: 8px;         /* buttons, icon buttons, selects */
@@ -2181,3 +2183,6 @@ body.sc-report-open #scroll-anchor { display: none !important; }
    the × all land on the column's edges (24px from the page column). */
 .sc-page-head, #sc-inbox .sc-inbox-head.sc-page-head { padding-left: 21px !important; padding-right: 11px !important; }
 .sc-inbox-lede { padding: 0 var(--ds-5) !important; }
+
+/* Settings page titles at the same size as every other page title (12-03): 20px, not 18. */
+.sc-st-head h2, .sc-st .sc-st-head h2 { font-size: var(--ds-fs-xl) !important; line-height: 28px; }

@@ -324,22 +324,26 @@
         if (document.hidden) setTimeout(run, 50); else requestAnimationFrame(run);
     }
 
-    function unreadCount() {
-        let n = 0;
-        const ids = new Set();
-        for (const m of inbox.values()) if (isUnread(m)) { n++; ids.add(Number(m.id)); }
-        // board rows that wait for you or got stuck in the last day, unless already counted as an ask
-        for (const r of ((typeof attn !== 'undefined' && attn.rows) || [])) {
-            if (rowSeen.has(`${r.channel}|${r.id}|${r.at}`)) continue;
-            if (r.state === 'waiting_lu') {
-                if (ids.has(Number(r.msg))) continue;
-                if (Number(r.msg)) ids.add(Number(r.msg));      // further rows on the same message are the same item
-                n++;
-            } else if (Date.now() / 1000 - Number(r.at || 0) <= 86400) n++;
+    // What waits for her answer: questions put to her that she has not dealt with, and board rows
+    // that say 等你 (rows on the same message count once). One function for the sidebar badge and the
+    // "Needs your answer" tile, so the two numbers are always the same (Lu, 12-01: badge 11, tile 2;
+    // she chose A on 12-03: the badge counts only this).
+    function waitingParts() {
+        const all = [...inbox.values()].filter((m) => !prRepeat(m)).sort((x, y) => y.id - x.id).slice(0, 400);
+        const asks = all.filter((m) => isUnread(m) && !isStuck(m));
+        const askIds = new Set(asks.map((m) => Number(m.id)));
+        const rows = ((typeof attn !== 'undefined' && attn.rows) || []).filter((r) => !rowSeen.has(`${r.channel}|${r.id}|${r.at}`));
+        const grouped = [];
+        for (const r of rows.filter((x) => x.state === 'waiting_lu' && !askIds.has(Number(x.msg)))) {
+            const g = Number(r.msg) ? grouped.find((x) => x.channel === r.channel && Number(x.msg) === Number(r.msg)) : null;
+            if (g) (g.also = g.also || []).push(r); else grouped.push({ ...r });
         }
-        for (const g of ((typeof attn !== 'undefined' && attn.lessons) || [])) n += g.items.filter((l) => (l.sources || []).length).length;
-        n += ((typeof attn !== 'undefined' && attn.checks) || []).filter((c) => !checkGone.has(c.result.id)).length;
-        return n;
+        return { all, asks, askIds, rows, grouped };
+    }
+
+    function unreadCount() {
+        const w = waitingParts();
+        return w.asks.length + w.grouped.length;
     }
 
     function renderInboxBadge() {
@@ -473,13 +477,14 @@
         //   1. Waiting for your answer: questions put to you, and board rows that say 等你.
         //   2. Stuck: teammates that stopped, and board rows that say 卡住 (older than a day: folded).
         // Everything else that mentions you is history, folded at the bottom.
-        const all = [...inbox.values()].filter((m) => !prRepeat(m)).sort((x, y) => y.id - x.id).slice(0, 400);
+        const W = waitingParts();
+        const all = W.all;
         const byChannel = (arr, ch) => {
             const first = new Map();
             arr.forEach((m) => { const c = ch(m); if (!first.has(c)) first.set(c, first.size); });
             return arr.slice().sort((x, y) => (first.get(ch(x)) - first.get(ch(y))));
         };
-        const asks = byChannel(all.filter((m) => isUnread(m) && !isStuck(m)), (m) => m.channel || 'general');
+        const asks = byChannel(W.asks, (m) => m.channel || 'general');
         const stuckAll = all.filter((m) => isUnread(m) && isStuck(m));
         // The same notice from the same teammate, said again every few minutes, is one thing to
         // deal with: show the latest and how many times (11-19: three identical rows).
@@ -492,16 +497,11 @@
         }
         const stuckMsgs = [...stuckBy.values()].map((g) => { g.m._again = g.n; g.m._same = g.ids; return g.m; });
         const rest = all.filter((m) => !isUnread(m));
-        const askIds = new Set(asks.map((m) => Number(m.id)));
-        const rows = (attn.rows || []).filter((r) => !rowSeen.has(`${r.channel}|${r.id}|${r.at}`));
+        const askIds = W.askIds;
+        const rows = W.rows;
         // Rows that point at the same message are one thing to answer (Lu, 11-19: the project manager
         // put three questions in one message and Activity listed that message three times).
-        const grouped = [];
-        for (const r of rows.filter((x) => x.state === 'waiting_lu' && !askIds.has(Number(x.msg)))) {
-            const g = Number(r.msg) ? grouped.find((x) => x.channel === r.channel && Number(x.msg) === Number(r.msg)) : null;
-            if (g) (g.also = g.also || []).push(r); else grouped.push({ ...r });
-        }
-        const waitRows = byChannel(grouped, (r) => r.channel);
+        const waitRows = byChannel(W.grouped, (r) => r.channel);
         const DAY = 86400;
         const isStuckRow = (r) => r.state === 'blocked' || r.state === 'stalled';
         const stuckRows = rows.filter((r) => isStuckRow(r) && Date.now() / 1000 - Number(r.at || 0) <= DAY);

@@ -47,7 +47,7 @@ Then: look at the result next to an existing screen at 1440 and 390 wide, in the
 - Text: `--ds-text` `#f5f5f5`, `--ds-text-2` `#a7a7a7`, `--ds-text-3` `#8a8a8a` (timestamps, section labels; 5:1 on the surface).
 - Accent: `--ds-accent` `#4c8df6` for links, icons and on-states; `--ds-accent-fill` `#2f6fde` under white text (passes AA). `--ds-danger` `#f47067`. Status: online `#3fb950`, away `#e3b341`.
 - Type: `--ds-fs-xs` 12 · `sm` 13 · `md` 14 · `lg` 15 (titles in pills) · `xl` 20 (page and panel titles). On phones every field is 16px so iOS does not zoom; that is the only 16.
-- Spacing: 4 · 8 · 12 · 16 · 24 · 32 · 48. Radius: `--ds-r-control` 8 · `--ds-r-row` 10 · `--ds-r-card` 14 · `--ds-r-pill`.
+- Spacing: 4 · 8 · 12 · 16 · 24 · 32 · 48, plus 6 · 10 · 14 for controls (button padding 6/14, list and nav rows 10; Lu 12-03, A). Nothing else. Radius: `--ds-r-control` 8 · `--ds-r-row` 10 · `--ds-r-card` 14 · `--ds-r-pill`.
 - Layout: sidebar 256, details panel 340, reading column `--ds-read-w` (820) centred. Pages that read like documents (Activity, Report) use that same column.
 - Shadow only on floating layers (menus, popovers, dialogs): `0 12px 32px rgba(0,0,0,.45)`.
 - There is no `--ds-border`. A token that is not defined in `design-system.css` draws nothing; the test catches it.
@@ -160,4 +160,4 @@ Her own headings in the sidebar, below the ungrouped channels: `.sc-group-head` 
 
 **Full pages, one left and one right edge** (Activity, Report, Usage): the head icon's strokes, the lede, every card and heading, and the strokes of the close × land on the column edges (24px inside the page column). Measured 12-03 at 2x: within 1.5px.
 
-**Review 12-03, not fixed yet (needs Lu's call):** the scale above says spacing is 4·8·12·16·24·32·48, but 6, 10 and 14 are used hundreds of times (button padding 6/14, nav rows 10). Either they join the scale or the controls change. Settings titles are 18px while page titles are 20px. Sizes outside the type scale in use: 10, 11, 12.5, 13.5, 24, 36. Radii outside the scale: 3, 5, 6, 9.
+**Review 12-03, decided by Lu:** 6, 10 and 14 joined the spacing scale (`--ds-1h`, `--ds-2h`, `--ds-3h`). Every page title is 20px, Settings included. 12.5px and 13.5px are gone (→ 13 and 14). Still outside the scale and left for now: type 10, 11 (avatar initials, tags), 24 and 36 (big numbers, profile initial); radii 3, 5, 6, 9.
