@@ -253,7 +253,7 @@ class ScheduleStore:
 
     def set_fields(self, schedule_id: str, **fields) -> dict | None:
         """Scranton: change 'active' or 'prompt' of one schedule."""
-        allowed = {k: v for k, v in fields.items() if k in ("active", "prompt")}
+        allowed = {k: v for k, v in fields.items() if k in ("active", "prompt", "only_if")}
         with self._lock:
             for s in self._schedules:
                 if s.get("id") == schedule_id:

@@ -86,3 +86,43 @@ def test_month_bounds():
     s, e = mo.month_bounds("2026-12")
     assert time.localtime(s).tm_mon == 12 and time.localtime(e).tm_year == 2027 and time.localtime(e).tm_mon == 1
     assert mo.previous_month("2027-01") == "2026-12" and mo.previous_month("2026-11") == "2026-10"
+
+
+def test_list_runs_only_when_something_waits_on_lu(tmp_path, monkeypatch):
+    import app
+    import mcp_bridge
+    from scranton_board import Board
+    from store import MessageStore
+    b = Board(tmp_path / "board.json")
+    st = MessageStore(str(tmp_path / "log.jsonl"))
+    monkeypatch.setattr(mcp_bridge, "BOARD", b)
+    monkeypatch.setattr(app, "store", st)
+    monkeypatch.setitem(app.room_settings, "username", "Lu")
+    assert app._lu_has_waiting(0) is False
+    st.add("pm", "进度正常", channel="general")
+    assert app._lu_has_waiting(0) is False
+    st.add("pm", "@Lu 选 A 还是 B", channel="general")
+    assert app._lu_has_waiting(0) is True
+    assert app._lu_has_waiting(time.time() + 5) is False                 # older than the last run
+    b.upsert("general", "pm", ask="看图", state="waiting_lu")
+    assert app._lu_has_waiting(time.time() + 5) is True
+
+
+def test_schedule_migration_runs_once(tmp_path, monkeypatch):
+    import app
+    import schedules as sm
+    cls = next(v for v in vars(sm).values() if isinstance(v, type) and hasattr(v, "set_fields"))
+    sc = cls(str(tmp_path / "s.json"))
+    a = sc.create("09:00 的清单：…", ["pm"], daily_at="09:00")
+    low = sc.create("低优先级项目（…）今天攒下的", ["pm"], daily_at="18:00")
+    plan = sc.create("今日计划：…", ["pm"], daily_at="09:30")
+    monkeypatch.setattr(app, "schedules", sc)
+    monkeypatch.setattr(app, "_save_settings", lambda: None)
+    monkeypatch.setattr(app, "room_settings", {})
+    app._sc_schedule_migrate()
+    assert sc.get(a["id"])["only_if"] == "waiting_lu"
+    assert sc.get(low["id"])["active"] is False                        # off, still there
+    assert "only_if" not in sc.get(plan["id"]) and sc.get(plan["id"])["active"]
+    sc.toggle(low["id"])                                               # Lu turns it back on
+    app._sc_schedule_migrate()
+    assert sc.get(low["id"])["active"] is True

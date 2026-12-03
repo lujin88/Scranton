@@ -113,6 +113,10 @@ busy with work that needs no decision from her, and not to produce more for her 
   sends it in Scranton.
 - Phone bug found on the way: Report and Usage opened behind the home screen (the drawer stayed open). `show()` now closes
   it and closing Report goes back home.
+- Schedules: the 09:00 and 18:00 lists for Lu carry `only_if: "waiting_lu"` and are skipped (marked run, no PM wake-up)
+  when no board row is 等你 and no teammate @-ed Lu since the last run (`_lu_has_waiting`; errors count as "yes").
+  The separate low-priority list (18:00, dm-pm) is switched off, not deleted; the 18:00 list already takes it in.
+  One-time migration `_sc_schedule_migrate`, flag `schedules_migrated_1203` in settings.
 - Not done: `_label_of` is defined twice in app.py (233 and ~5870, the second wins and ignores `-2` suffixes); leave for the
   app.py split.
 

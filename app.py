@@ -748,6 +748,7 @@ def configure(cfg: dict, session_token: str = ""):
             _log_rate_limited("token warm-up failed")
     threading.Thread(target=_warm_tokens, daemon=True).start()
 
+    _sc_schedule_migrate()
     # --- Schedule runner: fires due scheduled prompts every 30s ---
     def _schedule_runner():
         import time as _time
@@ -779,6 +780,10 @@ def configure(cfg: dict, session_token: str = ""):
                     seeded_ids = room_settings.get("seeded_schedule_ids") or {}
                     planning = {seeded_ids.get(k) for k in ("daily-plan", "daily-summary", "night-queue")}
                     if s.get("id") in planning and _quiet_channel(channel):
+                        schedules.mark_run(s["id"])
+                        continue
+                    # Lu, 12-03: a list with nothing in it still wakes the PM (a paid turn) to say "nothing".
+                    if s.get("only_if") == "waiting_lu" and not _lu_has_waiting(float(s.get("last_run") or 0)):
                         schedules.mark_run(s["id"])
                         continue
                     if s.get("daily_at") and late > 600:
@@ -1533,6 +1538,47 @@ def _sc_back_to_her(board, msg: dict, sender: str, text: str, channel: str) -> b
                          note=f"{sender} 按她的回复改好了（#{msg['id']}），等她看｜{str(r.get('note') or '')[:80]}")
             done = True
     return done
+
+
+def _lu_has_waiting(since: float) -> bool:
+    """Is there anything for Lu's 09:00 / 18:00 list? A board row waiting on her, or a teammate
+    @-ing her since the list last ran. When unsure, yes: a list too many beats a missed one."""
+    try:
+        import mcp_bridge
+        board = mcp_bridge.BOARD
+        if board is not None:
+            for ch in list(board.data.keys()):
+                if any(r.get("state") == "waiting_lu" for r in board.rows(ch)):
+                    return True
+        owner = str(room_settings.get("username") or (config or {}).get("team", {}).get("owner", "Lu"))
+        tag = f"@{owner}".lower()
+        for m in store.get_recent(600) if store is not None else []:
+            if float(m.get("timestamp") or 0) <= since or m.get("type", "chat") != "chat":
+                continue
+            if m.get("sender") not in (owner, "system", "scranton", "Scranton") and tag in str(m.get("text") or "").lower():
+                return True
+        return False
+    except Exception:
+        log.exception("waiting check")
+        return True
+
+
+def _sc_schedule_migrate() -> None:
+    """Once (12-03): the 09:00 and 18:00 lists for Lu only run when something waits on her, and the
+    separate low-priority list is switched off (the 18:00 list already takes it in). Off, not deleted."""
+    if schedules is None or room_settings.get("schedules_migrated_1203"):
+        return
+    try:
+        for s in schedules.list_all():
+            p = str(s.get("prompt") or "")
+            if p.startswith(("09:00 的清单", "18:00 的清单")):
+                schedules.set_fields(s["id"], only_if="waiting_lu")
+            elif p.startswith("低优先级项目") and s.get("active"):
+                schedules.toggle(s["id"])
+        room_settings["schedules_migrated_1203"] = True
+        _save_settings()
+    except Exception:
+        log.exception("schedule migrate")
 
 
 def _row_waits_on(r: dict, rid: int) -> bool:
