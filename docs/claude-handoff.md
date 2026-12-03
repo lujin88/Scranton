@@ -100,6 +100,17 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-12-03: review (tokens, flow, pixel)
+
+- `/视觉` now fills the form as soon as it is typed out (it used to need Enter and said so nowhere). Lu asked for an
+  English name, then said keep it; `/visual` works too but is not listed.
+- Page heads of Activity / Report / Usage and Activity's lede put on the column edges (see design-system.md).
+- Two tests had fixed dates that fell out of `scranton_said.KEEP_DAYS` (14) on 12-02 and 12-03; they count from today now.
+- Numbers read on the mini 12-03 12:40 (7 days): 1.95 B tokens, $1,729 at API prices, 97% re-read; visualqa $798, pm $212
+  (Opus), motion $207, visual $185. Claude weekly window 78% on Thursday noon, resets Saturday 13:00. 464 M tokens in
+  sessions matched to no teammate. Fresh sessions is on at 150k context; ChatGPT designers sit at about 137k per reply
+  and never reach it (one session: 223 replies over 63 h). Options given to Lu, nothing changed.
+
 ## 2026-12-02: browser click-through, visual brief
 
 - Lu asked whether changes were verified end to end in a browser. Before today: Playwright screenshots on sample

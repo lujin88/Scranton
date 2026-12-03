@@ -2174,3 +2174,10 @@ body.sc-report-open #scroll-anchor { display: none !important; }
    sits 20px lower so the button clears the close button above it. */
 #sc-settings .sc-st-head.sc-st-head-row, .sc-st .sc-st-body > header.sc-st-head-row { padding-right: 0 !important; margin-top: 20px; }
 @media (min-width: 761px) { .sc-st-x { right: 21px !important; } }   /* 32px box; the strokes of the × end 10px inside it, so they land on the 32px line */
+
+/* Full pages (Activity, Report, Usage): one left edge and one right edge (review 12-03). The head's
+   icon sat 4–5px inside the column, the close × 13px inside it, and Activity's lede 12px inside it,
+   so each page had three left edges. Now the icon's strokes, the lede, the cards and the strokes of
+   the × all land on the column's edges (24px from the page column). */
+.sc-page-head, #sc-inbox .sc-inbox-head.sc-page-head { padding-left: 21px !important; padding-right: 11px !important; }
+.sc-inbox-lede { padding: 0 var(--ds-5) !important; }

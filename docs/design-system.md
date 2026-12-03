@@ -157,3 +157,7 @@ Her own headings in the sidebar, below the ungrouped channels: `.sc-group-head` 
 **Pause team**: a sidebar row that turns amber and reads "Resume team" while on, and the loop-guard card (`#sc-team-pause`, same look as `#sc-pause-dock`) above the composer in every channel with one primary button.
 
 **Settings, one right edge**: the header button ("Add agent"), the table or card under it and the strokes of the close × all end 32px from the pane edge. Do not reserve room for the × with right padding on the header; the header row sits 20px lower instead so the button clears it. Measure with `getBoundingClientRect()` and a 2x screenshot before handing over, not by eye.
+
+**Full pages, one left and one right edge** (Activity, Report, Usage): the head icon's strokes, the lede, every card and heading, and the strokes of the close × land on the column edges (24px inside the page column). Measured 12-03 at 2x: within 1.5px.
+
+**Review 12-03, not fixed yet (needs Lu's call):** the scale above says spacing is 4·8·12·16·24·32·48, but 6, 10 and 14 are used hundreds of times (button padding 6/14, nav rows 10). Either they join the scale or the controls change. Settings titles are 18px while page titles are 20px. Sizes outside the type scale in use: 10, 11, 12.5, 13.5, 24, 36. Radii outside the scale: 3, 5, 6, 9.
