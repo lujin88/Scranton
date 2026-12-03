@@ -2186,3 +2186,22 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 
 /* Settings page titles at the same size as every other page title (12-03): 20px, not 18. */
 .sc-st-head h2, .sc-st .sc-st-head h2 { font-size: var(--ds-fs-xl) !important; line-height: 28px; }
+
+/* ---- Monthly review (12-03), in the Report's section: same column, head and headings ---- */
+.sc-mo-bar { margin-top: var(--ds-4); }
+.sc-mo h2 { margin: var(--ds-6) 0 var(--ds-3); }
+.sc-mo-lines { margin: 0; padding: var(--ds-3) var(--ds-4) var(--ds-3) var(--ds-6); background: var(--ds-raised); border-radius: var(--ds-r-card);
+    display: flex; flex-direction: column; gap: var(--ds-2); font-size: var(--ds-fs-md); line-height: 1.5; color: var(--ds-text); }
+.sc-mo-table { background: var(--ds-raised); border-radius: var(--ds-r-card); padding: var(--ds-1h) 0; overflow-x: auto; }
+.sc-mo-row { display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(120px, 1.2fr) repeat(6, minmax(64px, 0.6fr));
+    align-items: center; gap: var(--ds-3); padding: var(--ds-2h) var(--ds-4); font-size: var(--ds-fs-md); color: var(--ds-text); min-width: 760px; }
+.sc-mo-row + .sc-mo-row { border-top: 1px solid var(--ds-line); }
+.sc-mo-th { font-size: var(--ds-fs-sm); color: var(--ds-text-2); padding-top: var(--ds-2); padding-bottom: var(--ds-2); }
+.sc-mo-row .who { display: flex; align-items: center; gap: var(--ds-2h); min-width: 0; }
+.sc-mo-row .who b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-mo-row .model { font-size: var(--ds-fs-sm); color: var(--ds-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-mo-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sc-mo-row .num.hot { color: var(--ds-danger); font-weight: 600; }
+.sc-mo-row .num small { margin-left: var(--ds-1); font-size: var(--ds-fs-xs); font-weight: 400; }
+.sc-mo-row .num small.up { color: var(--ds-danger); }
+.sc-mo-row .num small.down { color: var(--ds-online); }

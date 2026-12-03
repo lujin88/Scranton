@@ -100,6 +100,22 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-12-03: monthly review (Lu: "统计退回、不满、「继续」的比例，按模型和按 Bot 分开看" → "A：做")
+- Report → **Monthly** tab (`static/scranton-monthly.js`, `/api/scranton/monthly?month=YYYY-MM`, `scranton_monthly.py`).
+  Per teammate: reviews of its work and how many were sent back (QA/视觉/初审/法务 verdict lines with a commit, deduped by
+  reviewer + commit, credited to the PR's author; visualqa/qa picture verdicts without a commit too), Lu's notes about its
+  work (owner from @, the reply chain, or the board row), corrections, nudges, model share and API price from the token log.
+  "Where you were needed": Lu's choices / 「合」 / feedback / nudges. "What to look at": only lines that cross a bar
+  (sent back ≥20% with ≥10 reviews, corrections ≥20% with ≥15 notes, a model change, one teammate ≥35% of cost, ≥20 merges).
+- Finished months are cached in `data/monthly/YYYY-MM.json`; the 1st of the month after 09:00 Scranton posts the summary in
+  #general once (`data/monthly/posted.json`).
+- It only reads Scranton's own messages, not Cursor/Claude Code logs outside Scranton; "继续" counts as a nudge only when Lu
+  sends it in Scranton.
+- Phone bug found on the way: Report and Usage opened behind the home screen (the drawer stayed open). `show()` now closes
+  it and closing Report goes back home.
+- Not done: `_label_of` is defined twice in app.py (233 and ~5870, the second wins and ignores `-2` suffixes); leave for the
+  app.py split.
+
 ## 2026-12-03: code review and debugging (Lu: "作为 senior developer 优化一下，同时 debug")
 
 Found from the mini's server.log (21 MB, 236k lines) and a lint pass:

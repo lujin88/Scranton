@@ -1,0 +1,86 @@
+"""Monthly review (Lu, 12-03): returns, corrections and nudges per teammate, read from Scranton's messages."""
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import scranton_monthly as mo
+
+TEAM = {n: {"label": n, "command": "claude"} for n in ("pm", "dev", "visual", "qa", "visualqa", "review", "legal")}
+S, E = mo.month_bounds("2026-11")
+T = S + 86400
+PR = "https://github.com/lujin88/LuJin-Portfolio/pull/90"
+
+
+def msgs():
+    out, i = [], 0
+
+    def add(sender, text, reply_to=None, t=T, channel="lu-portfolio"):
+        nonlocal i
+        i += 1
+        out.append({"id": i, "sender": sender, "text": text, "reply_to": reply_to, "timestamp": t + i, "channel": channel})
+        return i
+    add("dev", f"@qa 请审 {PR}")
+    add("qa", f"QA 要改 abc1234 {PR}")
+    add("qa", f"QA 要改 abc1234 {PR}")                          # the same verdict twice counts once
+    add("qa", f"QA 通过 def5678 {PR}")
+    add("visualqa", f"视觉通过 def5678 {PR}")
+    add("pm", "QA 要改 abc1234，dev 在改")                        # the PM relaying a verdict is not one
+    add("visualqa", "@visual @pm 首版视觉要改：墙角出框")          # picture without a commit
+    add("visualqa", "@visual 收到，不写视觉通过，等你交新图")       # talk about a verdict, not one
+    hand_in = add("visual", "@pm 行 3 第二版好了，见图")
+    card = add("pm", "@Lu 行 3：visual 交了第二版，A 用 B 再改", reply_to=hand_in)
+    add("Lu", "@pm A：用这版", reply_to=card)                     # a decision
+    add("Lu", "@pm 合", reply_to=card)                           # a merge
+    add("Lu", "@pm 左边的透视又不对，重做", reply_to=card)          # correction about visual's work
+    add("Lu", "@pm 进度怎么样了？", reply_to=card)                  # nudge
+    add("Lu", "还不行：猫的手是歪的", reply_to=hand_in)             # Needs changes button
+    add("Lu", "@dev 这个按钮太小了")                               # correction, named directly
+    add("Lu", "@pm 下周的计划呢")                                  # about the PM itself
+    add("qa", "QA 要改 0000000 something", t=E + 10)               # December: not this month
+    return out
+
+
+def test_counts_per_teammate():
+    r = mo.build(msgs(), TEAM, "Lu", S, E)
+    by = {x["name"]: x for x in r["teammates"]}
+    assert by["dev"]["verdicts"] == {"QA要改": 1, "QA通过": 1, "视觉通过": 1}
+    assert by["dev"]["reviewed"] == 3 and by["dev"]["returned"] == 1 and by["dev"]["return_pct"] == 33
+    assert by["visual"]["verdicts"] == {"视觉看图要改": 1}
+    assert by["visual"]["lu_about"] == 3 and by["visual"]["corrections"] == 2 and by["visual"]["nudges"] == 1
+    assert by["dev"]["lu_about"] == 1 and by["dev"]["corrections"] == 1
+    assert by["pm"]["lu_about"] == 1 and by["pm"]["corrections"] == 0
+    assert r["you"]["decisions"] == {"choice": 1, "merge": 1, "feedback": 3, "nudge": 1, "other": 1}
+
+
+def test_models_and_dollars_come_from_the_token_report_when_there_is_one():
+    day = time.strftime("%Y-%m-%d", time.localtime(T))
+    r = mo.build(msgs(), {**TEAM, "dev": {"label": "dev", "command": "claude", "model": "claude-sonnet-5-5"}}, "Lu", S, E,
+                 {"dev": {day: {"claude-opus-5-5": [300, 1.5], "claude-sonnet-5-5": [100, 0.25]}}})
+    dev = next(x for x in r["teammates"] if x["name"] == "dev")
+    assert dev["models"] == [{"model": "claude-opus-5-5", "share": 75}, {"model": "claude-sonnet-5-5", "share": 25}]
+    assert dev["usd"] == 1.75 and dev["model_from"] == "log"
+    visual = next(x for x in r["teammates"] if x["name"] == "visual")
+    assert visual["model_from"] == "setting" and visual["usd"] is None      # no log: no dollars made up
+
+
+def test_summary_lines_name_only_what_stands_out():
+    cur = {"teammates": [
+        {"name": "visintern", "label": "视觉实习生", "reviewed": 38, "returned": 28, "return_pct": 74, "lu_about": 5,
+         "correction_pct": 20, "models": [{"model": "gemini-4-carbon"}], "usd": None},
+        {"name": "dev", "label": "开发", "reviewed": 50, "returned": 5, "return_pct": 10, "lu_about": 30,
+         "correction_pct": 10, "models": [{"model": "claude-sonnet-5-5"}], "usd": 10.0}],
+        "you": {"decisions": {"merge": 25}}}
+    prev = {"teammates": [{"name": "dev", "reviewed": 40, "return_pct": 20, "models": [{"model": "claude-opus-5-5"}]}]}
+    lines = mo.summary_lines(cur, prev)
+    assert any("视觉实习生" in l and "74%" in l for l in lines)
+    assert any("开发 换了模型" in l and "保留" in l for l in lines)
+    assert any("25 次「合」" in l for l in lines)
+    assert not any(l.startswith("开发：") for l in lines)                   # 10% is not a problem
+    assert mo.summary_lines({"teammates": [], "you": {}}) == []
+
+
+def test_month_bounds():
+    s, e = mo.month_bounds("2026-12")
+    assert time.localtime(s).tm_mon == 12 and time.localtime(e).tm_year == 2027 and time.localtime(e).tm_mon == 1
+    assert mo.previous_month("2027-01") == "2026-12" and mo.previous_month("2026-11") == "2026-10"

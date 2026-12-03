@@ -73,7 +73,7 @@
             <div class="sc-page-head sc-rp-head">
                 <span class="sc-page-ic" aria-hidden="true">${ic('chart', 20)}</span>
                 <h1>Report</h1>
-                <div class="sc-tabs sc-rp-range" role="tablist" aria-label="Period">${[[7, 'This week'], [30, '30 days']].map(([d, l]) => `<button type="button" class="sc-tab${days === d ? ' active' : ''}" role="tab" data-days="${d}" aria-selected="${days === d}">${l}</button>`).join('')}</div>
+                <div class="sc-tabs sc-rp-range" role="tablist" aria-label="Period">${[[7, 'This week'], [30, '30 days']].map(([d, l]) => `<button type="button" class="sc-tab${days === d ? ' active' : ''}" role="tab" data-days="${d}" aria-selected="${days === d}">${l}</button>`).join('')}<button type="button" class="sc-tab" role="tab" aria-selected="false" data-open-monthly>Monthly</button></div>
                 <button type="button" class="sc-page-x sc-inbox-x" data-close-report aria-label="Close report">${ic('close', 20)}</button>
             </div>
 
@@ -343,18 +343,21 @@
 
     // The Usage page (scranton-usage.js) is shown in this same full-page section, so opening,
     // closing and the sidebar behave the same. `rowId` is the sidebar row to mark.
-    function show(rowId) {
+    function show(rowId, page) {
         if (window.scCloseInbox) window.scCloseInbox();
         if (window.scCloseRightPanel) window.scCloseRightPanel();
         document.getElementById('sc-welcome')?.classList.add('hidden');
         ++renderSeq;                                   // a Report still loading must not paint over it
         const s = section();
         s.classList.remove('hidden');
-        s.dataset.page = rowId === 'sc-report-row' ? 'report' : 'usage';
+        s.dataset.page = page || (rowId === 'sc-report-row' ? 'report' : 'usage');
         ['sc-report-row', 'sc-usage-row'].forEach((id) => document.getElementById(id)?.classList.toggle('active', id === rowId));
         document.body.classList.add('sc-report-open');
+        // phone: the sidebar is the home screen, so leave it, or the page opens behind it
+        if (phone()) document.body.classList.remove('sc-drawer-channels');
         return s;
     }
+    const phone = () => window.matchMedia('(max-width: 760px)').matches;
     function open() {
         show('sc-report-row');
         render();
@@ -363,6 +366,7 @@
         section().classList.add('hidden');
         ['sc-report-row', 'sc-usage-row'].forEach((id) => document.getElementById(id)?.classList.remove('active'));
         document.body.classList.remove('sc-report-open');
+        if (phone()) document.body.classList.add('sc-drawer-channels');   // back to home
     }
     window.scReportShow = show;
     window.scOpenReport = open;
@@ -371,6 +375,7 @@
     async function onClick(e) {
         if (e.target.closest('[data-close-report]')) { close(); return; }
         if (e.target.closest('[data-open-usage]')) { if (window.scOpenUsage) window.scOpenUsage(); return; }
+        if (e.target.closest('[data-open-monthly]')) { if (window.scOpenMonthly) window.scOpenMonthly(); return; }
         if (section().dataset.page !== 'report') return;
         if (e.target.closest('#sc-rp-prs-more')) {
             // Lu, 11-09: five is enough at a glance; the rest one click away.
