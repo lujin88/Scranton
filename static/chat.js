@@ -2698,7 +2698,11 @@ function setupInput() {
     });
 
     // Auto-resize + slash menu + mention menu + send button state
-    function onInputChange() {
+    function onInputChange(e) {
+        // "/视觉" typed out is the whole command: fill in the brief right away. Before 12-03 it only
+        // happened on Enter and nothing on the page said so (Lu: "斜杠打完 template 为什么没有"). Not while a
+        // Chinese input method is still choosing characters.
+        if (!(e && e.isComposing) && /^\/(视觉|visual)$/i.test(input.value.trim())) { insertVisualBrief(); return; }
         restartVoiceAfterEdit();
         input.style.height = 'auto';
         input.style.height = Math.min(input.scrollHeight, 120) + 'px';

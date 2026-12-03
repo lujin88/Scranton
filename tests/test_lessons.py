@@ -37,7 +37,8 @@ def test_cap_and_her_own_and_remove(tmp_path):
 def test_daily_request_only_when_she_corrected_enough(tmp_path, monkeypatch):
     L = sl.Lessons(tmp_path / "l.json")
     said = scranton_said.Said(tmp_path / "said.json")
-    now = time.mktime((2026, 11, 19, 9, 0, 0, 0, 0, -1))
+    d = time.localtime()                 # today 09:00: the store drops what is older than its 14 days
+    now = time.mktime((d.tm_year, d.tm_mon, d.tm_mday, 9, 0, 0, 0, 0, -1))
     for i, t in enumerate(["这个不是我要的，标题怎么又跳了", "字号太大了，我说过了", "跟参考完全不像，重新做", "好的，就这样"]):
         said.add({"id": 100 + i, "sender": "Lu", "text": "@pm " + t, "channel": "deck", "timestamp": now - 3600 * (i + 1)})
     said.add({"id": 200, "sender": "Lu", "text": "@pm 这个不对", "channel": "quiet", "timestamp": now - 3600})
