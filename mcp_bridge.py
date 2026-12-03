@@ -1767,13 +1767,17 @@ _ALL_TOOLS = [
 ]
 
 
-def _create_server(port: int) -> FastMCP:
+def _create_server(port: int, stateless: bool = False) -> FastMCP:
     server = FastMCP(
         "agentchattr",
         host="127.0.0.1",
         port=port,
         log_level="ERROR",
         instructions=_MCP_INSTRUCTIONS,
+        # Scranton (12-03): every call carries the teammate's token, so nothing needs a session.
+        # With sessions, each restart left one open with a stream to nobody: 1,301 "Error in
+        # standalone SSE writer" in server.log, and a share of the open-files limit.
+        stateless_http=stateless,
     )
     for func in _ALL_TOOLS:
         # Scranton: plain text results only. With the default, FastMCP also sends
@@ -1784,7 +1788,7 @@ def _create_server(port: int) -> FastMCP:
     return server
 
 
-mcp_http = _create_server(8200)  # streamable-http for Claude/Codex/Qwen
+mcp_http = _create_server(8200, stateless=True)  # streamable-http for Claude/Codex/Qwen
 mcp_sse = _create_server(8201)   # SSE for Gemini
 
 # Keep backward compat — run.py references mcp_bridge.store

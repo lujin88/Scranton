@@ -10,6 +10,25 @@ import time
 import logging
 from pathlib import Path
 
+# Scranton: macOS starts processes with a limit of 256 open files. Twenty teammates' connections,
+# their logs and the uploads the page loads went past it on the mini (server.log: "Too many open
+# files" 21 times in one evening, every request failing until a restart). Raise it as far as the
+# system allows.
+try:
+    import resource
+    _soft, _hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    _want = 8192 if _hard == resource.RLIM_INFINITY else min(8192, _hard)
+    for _n in (_want, 4096, 2048):              # macOS caps it at kern.maxfilesperproc
+        if _soft >= _n:
+            break
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (_n, _hard))
+            break
+        except (ValueError, OSError):
+            continue
+except ImportError:
+    pass
+
 # Ensure the project directory is on the import path
 ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT))

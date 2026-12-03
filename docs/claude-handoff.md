@@ -100,6 +100,28 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-12-03: code review and debugging (Lu: "作为 senior developer 优化一下，同时 debug")
+
+Found from the mini's server.log (21 MB, 236k lines) and a lint pass:
+- **Open-files limit**: macOS starts processes at 256. One evening the server hit it ("Too many open files" ×21,
+  every request failing incl. uploads and atomic writes). `run.py` now raises the soft limit to 8192 (falls back to
+  4096/2048 under `kern.maxfilesperproc`). Checked: started under `ulimit -Sn 256`, the process shows 8192.
+- **MCP sessions**: the streamable-http server kept one session per connection; each teammate restart left one with a
+  stream to nobody: "Error in standalone SSE writer" ×1,301 and ClosedResourceError ×1,301 in the log, and a share of
+  the open files. Identity comes from the token on every request, so `mcp_http` now runs `stateless_http=True`
+  (`mcp_sse` for Gemini unchanged). Checked with the real `mcp` client: register, list 17 tools, chat_send,
+  another teammate's chat_read sees it, a second connection works; no SSE errors in the log.
+- **Bad JSON → 400** for every endpoint (one exception handler) instead of a 500 with a trace (40 endpoints read
+  the body unguarded).
+- **Log rotation**: `tools/spawn.py` moves a log past 5 MB to `.1` at start.
+- `wrapper_unix.py` no longer tries `tmux attach` without a terminal ("open terminal failed" in every teammate log).
+- Removed 192 lines of JS nothing called (checked by name across .js/.html/.py, removed with the TypeScript
+  parser): todoAdd, _ROLE_EMOJI, showAgentNameModal, getSenderClass, setupCharCounter, RULE_REASON_MAX_CHARS,
+  openSettings/openProfile in scranton-menu.js, renderFromOptions. Browser smoke: 21 controls, no page errors.
+- Not done, Lu to decide: the three style files override each other (design-system.css: 1,496 selectors, 173
+  written twice or more in that file, 231 also styled in scranton.css/style.css, 382 `!important`). This is
+  where the alignment slips came from. And app.py is 6,880 lines in one file.
+
 ## 2026-12-03: review (tokens, flow, pixel)
 
 - `/视觉` now fills the form as soon as it is typed out (it used to need Enter and said so nowhere). Lu asked for an

@@ -31,41 +31,6 @@
         const chip = document.getElementById('sc-me');
     }
 
-    function openProfile() {
-        const pic = window.scMyAvatarHtml ? window.scMyAvatarHtml() : '';
-        const d = openDialog('Edit profile', `
-            <div class="sc-prof">
-                <button type="button" class="sc-prof-av" data-a="picture" aria-label="Change picture">${pic}<span>Change</span></button>
-                <label class="sc-prof-field"><span>Name</span><input id="sc-prof-name" type="text" maxlength="20" value="${esc(me())}"></label>
-            </div>
-            <div class="sc-prof-actions"><button type="button" class="sc-set-actions-btn" data-a="cancel">Cancel</button>
-                <button type="button" class="sc-set-primary" data-a="save">Save</button></div>`, 'sc-prof-dlg');
-        const input = d.querySelector('#sc-prof-name');
-        input.focus(); input.select();
-        const save = () => {
-            const v = input.value.trim();
-            if (v && v !== me() && window.ws && window.ws.readyState === WebSocket.OPEN) {
-                window.ws.send(JSON.stringify({ type: 'update_settings', data: { username: v } }));
-            }
-            d.remove();
-        };
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-        d.addEventListener('click', (e) => {
-            const a = e.target.closest('[data-a]')?.dataset.a;
-            if (a === 'picture') {
-                window.scChangePicture && window.scChangePicture();
-                const t0 = Date.now();
-                const iv = setInterval(() => {   // show the new picture once it's been picked
-                    const av = d.querySelector('.sc-prof-av');
-                    if (!document.body.contains(d) || Date.now() - t0 > 60000) { clearInterval(iv); return; }
-                    const now = window.scMyAvatarHtml ? window.scMyAvatarHtml() : '';
-                    if (av && !av.innerHTML.startsWith(now)) av.innerHTML = now + '<span>Change</span>';
-                }, 500);
-            }
-            if (a === 'cancel') d.remove();
-            if (a === 'save') save();
-        });
-    }
 
     // ------------------------------------------------------------------
     // Account menu
@@ -212,38 +177,6 @@
         return d;
     }
 
-    function openSettings() {
-        const team = window.scGetTeam ? window.scGetTeam() : {};
-        const rows = Object.entries(team).map(([name, t]) => {
-            const st = window.scAgentState ? window.scAgentState(name) : '';
-            const av = window.scAvatarHtml ? window.scAvatarHtml(name) : '';
-            return `<li class="sc-set-row"><span class="sc-set-av">${av}</span>
-                <span class="sc-set-who"><b>${esc(t.label || name)}</b><small>${esc(t.role || '')}</small></span>
-                <span class="sc-set-tool">${esc(t.provider || '')}</span>
-                <span class="sc-set-state ${esc(st)}">${esc(st === 'offline' || !st ? 'Not running' : st === 'working' ? 'Working' : 'Online')}</span></li>`;
-        }).join('');
-        openDialog('Settings', `
-            <section><h3>You</h3>
-                <div class="sc-set-me"><span class="sc-set-av big">${window.scMyAvatarHtml ? window.scMyAvatarHtml() : ''}</span>
-                <div><b>${esc(me())}</b><div class="sc-set-actions">
-                    <button type="button" data-a="picture">Change picture</button><button type="button" data-a="rename">Change name</button></div></div></div>
-            </section>
-            <section><h3>Team <small>${Object.keys(team).length}</small></h3>
-                <ul class="sc-set-list">${rows || '<li class="sc-set-empty">No teammates yet.</li>'}</ul>
-                <p class="sc-set-note">Adding or importing teammates from here is coming next. For now they live in <code>config.toml</code>.</p>
-            </section>
-            <section><h3>Feedback</h3>
-                <p class="sc-set-note">Something odd or missing? Tell the Help agent. It turns your note into a GitHub issue for the Harness manager.</p>
-                <button type="button" class="sc-set-primary" data-a="feedback">Send feedback</button>
-            </section>`, 'sc-settings').addEventListener('click', (e) => {
-            const a = e.target.closest('[data-a]')?.dataset.a;
-            if (!a) return;
-            document.getElementById('sc-dialog')?.remove();
-            if (a === 'picture') window.scChangePicture && window.scChangePicture();
-            if (a === 'rename') window.scRename && window.scRename();
-            if (a === 'feedback') sendFeedback();
-        });
-    }
 
     function openHelp() {
         const k = isMac ? '⌘K' : 'Ctrl K';

@@ -565,8 +565,11 @@ def run_agent(
                 print(f"  Error: failed to create tmux session (exit {result.returncode})")
                 break
 
-            # Attach — blocks until agent exits or user detaches (Ctrl+B, D)
-            subprocess.run(["tmux", "attach-session", "-t", _exact(session_name)])
+            # Attach — blocks until agent exits or user detaches (Ctrl+B, D). Scranton starts
+            # wrappers with no terminal: attaching there only printed "open terminal failed: not a
+            # terminal" into every teammate log (12-03), so skip it and go straight to watching.
+            if sys.stdin.isatty():
+                subprocess.run(["tmux", "attach-session", "-t", _exact(session_name)])
 
             # Check: did the agent exit, or did the user just detach?
             if _session_exists(session_name):

@@ -1925,6 +1925,13 @@ def _on_registry_change():
 
 # --- WebSocket ---
 
+
+# A request whose body is not JSON is the caller's mistake: answer 400, not a 500 with a stack
+# trace in server.log (12-03: 40 endpoints read the body unguarded).
+@app.exception_handler(json.JSONDecodeError)
+async def _bad_json(request: Request, exc: json.JSONDecodeError):
+    return JSONResponse({"error": "the request body is not valid JSON"}, status_code=400)
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     # --- Security: validate session token on WebSocket connect ---

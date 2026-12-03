@@ -20,6 +20,12 @@ for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "
 
 os.makedirs(os.path.dirname(pidfile) or ".", exist_ok=True)
 os.makedirs(os.path.dirname(logfile) or ".", exist_ok=True)
+# Keep one old copy and start fresh past 5 MB (server.log had grown to 21 MB, mostly repeats).
+try:
+    if os.path.getsize(logfile) > 5 * 1024 * 1024:
+        os.replace(logfile, logfile + ".1")
+except OSError:
+    pass
 with open(logfile, "ab") as log, open(os.devnull, "rb") as null:
     proc = subprocess.Popen(cmd, stdin=null, stdout=log, stderr=subprocess.STDOUT,
                             env=env, start_new_session=True)

@@ -450,15 +450,6 @@
         const n = Math.floor(s / 86400); return `${n} day${n > 1 ? 's' : ''} ago`;
     }
 
-    function renderFromOptions() {
-        const sel = document.getElementById('sc-inbox-from');
-        if (!sel) return;
-        const cur = sel.value;
-        const senders = [...new Set([...inbox.values()].map((m) => String(m.sender).toLowerCase()))].sort();
-        sel.innerHTML = '<option value="">Everyone</option>' + senders
-            .map((n) => `<option value="${esc(n)}">${esc(window.scLabelOf ? window.scLabelOf(n) : n)}</option>`).join('');
-        sel.value = senders.includes(cur) ? cur : '';
-    }
 
     let showRest = false, restN = 0, showOld = false;
     let attn = { rows: [] };

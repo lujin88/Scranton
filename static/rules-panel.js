@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 const RULE_MAX_CHARS = 160;
-const RULE_REASON_MAX_CHARS = 240;
+
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -19,20 +19,6 @@ function autoGrowTextarea(el) {
     el.style.height = el.scrollHeight + 'px';
 }
 
-function setupCharCounter(textareaId, counterId) {
-    const ta = document.getElementById(textareaId);
-    const counter = document.getElementById(counterId);
-    if (!ta || !counter) return;
-
-    function update() {
-        autoGrowTextarea(ta);
-        const len = ta.value.length;
-        counter.textContent = `${len}/${RULE_MAX_CHARS}`;
-        counter.classList.toggle('over', len >= RULE_MAX_CHARS);
-    }
-    ta.addEventListener('input', update);
-    update();
-}
 
 // ---------------------------------------------------------------------------
 // Setup
