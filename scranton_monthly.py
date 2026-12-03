@@ -270,6 +270,10 @@ def summary_lines(cur: dict, prev: dict | None = None, min_reviewed: int = 10, m
             better = (r["return_pct"] or 0) <= (o.get("return_pct") or 0)
             out.append(f"{r['label']} 换了模型（{o['models'][0]['model']} → {r['models'][0]['model']}）："
                        f"打回率 {o.get('return_pct')}% → {r['return_pct']}%，{'保留' if better else '考虑换回'}。")
+    chased = [r for r in rows if r.get("nudges", 0) >= 20]
+    if chased:
+        top = max(chased, key=lambda r: r["nudges"])
+        out.append(f"你催了{top['label']} {top['nudges']} 次（问进度、「继续」）。看它是不是做完不报、或卡住不说。")
     priced = [r for r in rows if r.get("usd")]
     if priced:
         top = max(priced, key=lambda r: r["usd"])
@@ -278,5 +282,5 @@ def summary_lines(cur: dict, prev: dict | None = None, min_reviewed: int = 10, m
             out.append(f"{top['label']} 占这个月 API 折合价的 {round(100 * top['usd'] / total)}%（${round(top['usd'])}）。")
     d = (cur.get("you") or {}).get("decisions") or {}
     if d.get("merge", 0) >= 20:
-        out.append(f"你这个月回了 {d['merge']} 次「合」。小改动的 PR 可以考虑不经你直接合。")
+        out.append(f"你这个月回了 {d['merge']} 次「合」。")
     return out

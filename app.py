@@ -3900,8 +3900,11 @@ def _monthly_compute(month: str) -> dict:
     start, end = _sc_monthly.month_bounds(month)
     if f.exists():
         try:
-            return json.loads(f.read_text("utf-8"))
-        except (OSError, ValueError):
+            out = json.loads(f.read_text("utf-8"))
+            # the numbers are kept; the lines follow today's rules
+            out["lines"] = _sc_monthly.summary_lines(out, out.get("prev"))
+            return out
+        except (OSError, ValueError, KeyError, TypeError):
             pass
     owner = str(room_settings.get("username") or config.get("team", {}).get("owner", "Lu"))
     msgs = store.get_since(-1)

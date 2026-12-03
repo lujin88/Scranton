@@ -76,6 +76,8 @@ def test_summary_lines_name_only_what_stands_out():
     assert any("视觉实习生" in l and "74%" in l for l in lines)
     assert any("开发 换了模型" in l and "保留" in l for l in lines)
     assert any("25 次「合」" in l for l in lines)
+    cur["teammates"][1]["nudges"] = 30
+    assert any("你催了开发 30 次" in l for l in mo.summary_lines(cur, prev))
     assert not any(l.startswith("开发：") for l in lines)                   # 10% is not a problem
     assert mo.summary_lines({"teammates": [], "you": {}}) == []
 
