@@ -85,6 +85,21 @@ def test_one_answer_can_name_several_rows(monkeypatch, tmp_path):
     assert [r["state"] for r in b.rows("p")] == ["doing", "doing", "doing"]
 
 
+def test_needs_changes_that_mentions_another_row_does_not_answer_that_row(monkeypatch, tmp_path):
+    """12-02 Activity 'Needs changes' starts with 「还不行：」 and she types what to change.
+    Referring to another row in that sentence used to close it as if she had answered it."""
+    b = _setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(mcp_bridge, "store", None)
+    a = b.upsert("p", "pm", ask="首页描边", state="waiting_lu", who="visual")
+    other = b.upsert("p", "pm", ask="封面方向", state="waiting_lu", who="visual2")
+    said = {"id": 92, "sender": "Lu", "type": "chat",
+            "text": f"@pm 行 {a['id']}：还不行：跟行 {other['id']} 一样加描边"}
+    app._sc_board_follow(said, "Lu", said["text"], "p", "chat", True)
+    states = {r["id"]: r["state"] for r in b.rows("p")}
+    assert states[a["id"]] == "doing" and "Lu 回了（#92）" in [r for r in b.rows("p") if r["id"] == a["id"]][0]["note"]
+    assert states[other["id"]] == "waiting_lu"
+
+
 def test_the_visual_designers_card_reaches_her_directly(monkeypatch):
     import app
     monkeypatch.setattr(app, "config", {"team": {"mentions_from": "pm", "asks_owner": ["visual"]},

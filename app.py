@@ -1560,8 +1560,13 @@ def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: 
         return
     if is_owner:
         rid = msg.get("reply_to")
-        # answered from Activity: her message opens with the row ("@pm 行 45：…")
-        named = _row_ids((text or "")[:60])
+        # answered from Activity: her message opens with the row ("@pm 行 45：…").
+        # Only that first 行-list names which rows. 12-02 Needs changes: she types what to change
+        # after 「还不行：」; "跟行 12 一样加描边" used to take row 12 off her list too, because every
+        # 行 N in the first 60 characters counted (same lesson as 11-20 deliveries). A quoted
+        # original that already names the row still counts: that 行-list is the first one.
+        m = _ROW_LIST_RE.search(text or "")
+        named = {int(n) for n in _re.findall(r"\d{1,3}", m.group(1))} if m else set()
         if not isinstance(rid, int) and not named:
             return
         said = _sc_said_mod.body_of(text)[:60]
