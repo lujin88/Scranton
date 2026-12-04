@@ -107,7 +107,7 @@ busy with work that needs no decision from her, and not to produce more for her 
   before and after: zero differences. Not done: the 635 `!important` in design-system.css; removing them needs the same
   check per batch and covers states the capture can't open (menus, hover).
 - **Design check**: see design-system.md "Checks" (`tests/design_lint_baseline.json`).
-- **app.py split**: 7,043 → ~2,500 lines. Routes moved to `scranton_routes_<area>.py` (activity, apikeys, export, jobs,
+- **app.py split**: 7,043 → 3,246 lines. Routes moved to `scranton_routes_<area>.py` (activity, apikeys, export, jobs,
   lessons, monthly, pause, plans, report, rules, sessions, terminal, version). Pattern: each module has
   `router = APIRouter()` and reads the server's state from app at call time (`A = _app()`, then `A.store`, `A.config`,
   and calls to other functions as `A.<name>`), so `monkeypatch.setattr(app, ...)` still reaches moved code. app.py
