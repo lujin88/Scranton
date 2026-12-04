@@ -31,8 +31,9 @@
     async function ask(input) {
         if (!input || input.value) return;
         const inThread = input.id === 'sc-thread-input';
-        const channel = window.activeChannel || 'general';
         const replyTo = inThread ? threadTarget() : null;
+        const tm = replyTo != null && window.scMsgs ? window.scMsgs.get(replyTo) : null;
+        const channel = (tm && tm.channel) || window.activeChannel || 'general';   // a thread can be from another channel
         if (inThread && replyTo == null) { show(input, ''); return; }
         const key = `${channel}|${replyTo ?? 'ch'}|${inThread ? '' : lastId(channel)}`;
         if (tried.has(key)) { show(input, tried.get(key)); return; }
@@ -68,4 +69,12 @@
         t.dispatchEvent(new Event('input', { bubbles: true }));
     }, true);
     window.scSuggestAsk = ask;
+    // the thread panel rewrites its placeholder when it redraws; put the suggestion back
+    setInterval(() => {
+        for (const id of ['input', 'sc-thread-input']) {
+            const el = document.getElementById(id);
+            if (el && !el.value && el.dataset.scSuggest && !el.dataset.scSuggest.startsWith('/continue')
+                && !el.placeholder.startsWith(el.dataset.scSuggest)) el.placeholder = `${el.dataset.scSuggest}   (Tab)`;
+        }
+    }, 700);
 })();

@@ -122,6 +122,10 @@ async def suggest(store, config: dict, channel: str, reply_to: int | None, owner
     cfg = settings(config)
     if not cfg.get("enabled"):
         return {"text": "", "why": "off"}
+    if reply_to is not None:
+        got = store.get_by_id(int(reply_to))
+        if got and got.get("channel"):
+            channel = got["channel"]          # the conversation is where that message is
     recent = store.get_recent(40, channel=channel)
     if reply_to is not None and not any(int(m["id"]) == int(reply_to) for m in recent):
         got = store.get_by_id(int(reply_to))
