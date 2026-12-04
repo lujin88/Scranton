@@ -2188,3 +2188,21 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 .sc-mo-row .num small { margin-left: var(--ds-1); font-size: var(--ds-fs-xs); font-weight: 400; }
 .sc-mo-row .num small.up { color: var(--ds-danger); }
 .sc-mo-row .num small.down { color: var(--ds-online); }
+
+/* The / list's last line (Lu, 12-04): how to move, pick and close, and a × that closes it. It stays in
+   view while the list scrolls. */
+#slash-menu .slash-foot {
+    position: sticky; bottom: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: var(--ds-3);
+    padding: var(--ds-1) var(--ds-1) var(--ds-1) var(--ds-3h);
+    border-top: 1px solid var(--ds-line);
+    background: inherit;          /* same as the list, light and dark */
+    color: var(--ds-text-3); font-size: var(--ds-fs-xs);
+}
+#slash-menu .slash-close {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; padding: 0;
+    border: 0; border-radius: var(--ds-r-control);
+    background: transparent; color: var(--ds-text-2); cursor: pointer;
+}
+#slash-menu .slash-close:hover { background: var(--ds-hover); color: var(--ds-text); }

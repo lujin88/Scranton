@@ -2335,6 +2335,18 @@ document.addEventListener('pointerdown', (e) => {
     menu?.classList.add('hidden');
     mentionMenuVisible = false; window._scLastMentionQuery = null;
 }, true);
+// Lu, 12-04: the / list needed a typed character to go away. Like Slack's and Notion's lists it now closes
+// on a click anywhere outside it, on its × button, or Esc (said in its last line).
+function hideSlashMenu() {
+    document.getElementById('slash-menu')?.classList.add('hidden');
+    slashMenuVisible = false;
+}
+document.addEventListener('pointerdown', (e) => {
+    if (!slashMenuVisible) return;
+    const menu = document.getElementById('slash-menu');
+    if ((menu && menu.contains(e.target)) || e.target.id === 'input') return;
+    hideSlashMenu();
+}, true);
 let mentionMenuStart = -1;  // cursor position of the '@'
 
 function updateSlashMenu(text) {
@@ -2371,6 +2383,12 @@ function updateSlashMenu(text) {
         });
         menu.appendChild(row);
     });
+    const foot = document.createElement('div');
+    foot.className = 'slash-foot';
+    foot.innerHTML = '<span>↑↓ to move · ↵ to pick · Esc to close</span>'
+        + '<button type="button" class="slash-close" aria-label="Close">' + (window.scIcon ? window.scIcon('close', 16) : '×') + '</button>';
+    foot.querySelector('.slash-close').addEventListener('mousedown', (e) => { e.preventDefault(); hideSlashMenu(); });
+    menu.appendChild(foot);
 
     menu.classList.remove('hidden');
     slashMenuVisible = true;
@@ -2608,8 +2626,11 @@ function setupInput() {
         restartVoiceAfterEdit();
         input.style.height = 'auto';
         input.style.height = Math.min(input.scrollHeight, 120) + 'px';
-        updateSlashMenu(input.value);
-        updateMentionMenu();
+        // 'change' fires when the box loses focus: clicking away must not bring a closed list back.
+        if (!e || e.type !== 'change') {
+            updateSlashMenu(input.value);
+            updateMentionMenu();
+        }
         updateSendButton();
         // Targets come from the composer, so the schedule popover's state goes
         // stale as soon as this changes. It no-ops while the popover is closed.
