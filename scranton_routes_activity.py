@@ -155,9 +155,21 @@ def _visual_brief_to(channel: str) -> str:
     return pick if pick in agents_cfg else ("visual" if "visual" in agents_cfg else "pm")
 
 
+def _motion_brief_to(channel: str) -> str:
+    """The motion designer for this channel: the intern on low-priority projects (Lu, 11-26), else motion."""
+    A = _app()
+    team = (A.config or {}).get("team", {})
+    agents_cfg = (A.config or {}).get("agents", {})
+    low = channel in ((team.get("low_priority") or {}).get("channels") or [])
+    for pick in (["motionintern"] if low else []) + ["motion", "visual", "pm"]:
+        if pick in agents_cfg:
+            return pick
+    return "pm"
+
+
 @router.get("/api/scranton/visual-brief")
-async def scranton_visual_brief(channel: str = "general"):
-    return JSONResponse({"to": _visual_brief_to(channel)})
+async def scranton_visual_brief(channel: str = "general", kind: str = ""):
+    return JSONResponse({"to": _motion_brief_to(channel) if kind == "motion" else _visual_brief_to(channel)})
 
 
 @router.get("/api/scranton/usage/plans")

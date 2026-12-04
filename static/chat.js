@@ -2285,6 +2285,8 @@ const SLASH_COMMANDS = [
     { cmd: '/summarise', desc: 'Summarize recent messages — tag an agent (e.g. /summarise @claude)', broadcast: false, needsMention: true, hidden: true },
     { cmd: '/视觉', desc: 'Visual brief: fill three lines, the designer asks for the rest (⌥⇧V)', broadcast: false },
     { cmd: '/visual', desc: 'Visual brief', broadcast: false, hidden: true },
+    { cmd: '/动效', desc: 'Motion brief: start and end frame, how it moves, which version to build on (⌥⇧M)', broadcast: false },
+    { cmd: '/motion', desc: 'Motion brief', broadcast: false, hidden: true },
     { cmd: '/continue', desc: 'Resume after loop guard pauses', broadcast: false },
     { cmd: '/clear', desc: 'Clear messages in current channel', broadcast: false },
 ];
@@ -2302,6 +2304,38 @@ const VISUAL_BRIEF = `【视觉需求】@visual
 5. 交付（静态图 / 动效 / 视频；1 个还是 3 个方向）：
 6. 动效（什么触发 → 怎么动 → 多长 → 循环吗）：
 7. 上次哪里不对：`;
+// Lu, 12-04: motion went round and round (Gratula's Pip: 160 messages over ten days) because each
+// draft started from a sentence and the last good version got lost. This brief fixes the two frames,
+// the timing and the version to build on before anyone draws.
+const MOTION_BRIEF = `【动效需求】@motion
+必填
+1. 哪个元素、哪一页：
+2. 起止两帧（贴图，或写「从 ___ 到 ___」）：
+3. 怎么动 · 多长 · 什么时候播（例：hover 时 0.6 秒从左滑入，只播一次）：
+4. 参考（链接或视频）。要它的：　　不要它的：
+可选（不写，动效会问）
+5. 不能动的 / 我说过不要的：
+6. 用什么做（CSS / Lottie / Rive / 即梦；不写由动效定，定了这个项目不换）：
+7. 在哪一版上改（版本号），这次只改：`;
+async function insertMotionBrief() {
+    const input = document.getElementById('input');
+    if (!input) return;
+    const had = input.value.trim().replace(/^\/(动效|motion)\s*/i, '');
+    let to = 'motion';
+    try {
+        const r = await fetch(`/api/scranton/visual-brief?kind=motion&channel=${encodeURIComponent(window.activeChannel || 'general')}`, { headers: { 'X-Session-Token': window.SESSION_TOKEN } }).then((x) => x.json());
+        if (r && r.to) to = r.to;
+    } catch (_) { /* keep the default */ }
+    input.value = MOTION_BRIEF.replace('@motion', '@' + to) + (had ? `\n补充：${had}` : '');
+    const at = input.value.indexOf('1. 哪个元素、哪一页：') + '1. 哪个元素、哪一页：'.length;
+    input.focus();
+    input.setSelectionRange(at, at);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+window.scInsertMotionBrief = insertMotionBrief;
+document.addEventListener('keydown', (e) => {
+    if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyM') { e.preventDefault(); insertMotionBrief(); }
+});
 async function insertVisualBrief() {
     const input = document.getElementById('input');
     if (!input) return;
@@ -2623,6 +2657,7 @@ function setupInput() {
         // happened on Enter and nothing on the page said so (Lu: "斜杠打完 template 为什么没有"). Not while a
         // Chinese input method is still choosing characters.
         if (!(e && e.isComposing) && /^\/(视觉|visual)$/i.test(input.value.trim())) { insertVisualBrief(); return; }
+        if (!(e && e.isComposing) && /^\/(动效|motion)$/i.test(input.value.trim())) { insertMotionBrief(); return; }
         restartVoiceAfterEdit();
         input.style.height = 'auto';
         input.style.height = Math.min(input.scrollHeight, 120) + 'px';
@@ -2674,6 +2709,7 @@ function sendMessage() {
     // Skip for non-broadcast slash commands (e.g. /clear, /continue)
     let skipMentions = false;
     if (/^\/(视觉|visual)(\s|$)/i.test(text)) { insertVisualBrief(); return; }   // fills the box, sends nothing
+    if (/^\/(动效|motion)(\s|$)/i.test(text)) { insertMotionBrief(); return; }
     if (text.startsWith('/')) {
         const cmdWord = text.split(/\s/)[0].toLowerCase();
         const matchedCmd = SLASH_COMMANDS.find(c => c.cmd.startsWith(cmdWord) || cmdWord.startsWith(c.cmd.split(/\s/)[0]));
