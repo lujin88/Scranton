@@ -126,3 +126,21 @@ def test_schedule_migration_runs_once(tmp_path, monkeypatch):
     sc.toggle(low["id"])                                               # Lu turns it back on
     app._sc_schedule_migrate()
     assert sc.get(low["id"])["active"] is True
+
+
+def test_first_of_month_post_goes_out_once(tmp_path, monkeypatch):
+    import asyncio
+    import app
+    import scranton_routes_monthly as rm
+    from store import MessageStore
+    st = MessageStore(str(tmp_path / "log.jsonl"))
+    monkeypatch.setattr(app, "store", st)
+    monkeypatch.setattr(app, "config", {"server": {"data_dir": str(tmp_path)}, "agents": {}})
+    monkeypatch.setattr(rm, "_monthly_compute", lambda m: {"month": m, "lines": ["视觉实习生：…"], "you": {"decisions": {"merge": 3}}})
+    first = time.struct_time((2027, 1, 1, 9, 5, 0, 4, 1, 0))
+    monkeypatch.setattr(rm.time, "localtime", lambda *a: first)
+    monkeypatch.setattr(rm.time, "strftime", lambda fmt, *a: "2027-01")
+    asyncio.run(rm._sc_monthly_post_tick())
+    asyncio.run(rm._sc_monthly_post_tick())
+    posts = [m for m in st.get_recent(10) if "月度回顾" in m["text"]]
+    assert len(posts) == 1 and posts[0]["text"].startswith("2026-12 月度回顾") and posts[0]["channel"] == "general"
