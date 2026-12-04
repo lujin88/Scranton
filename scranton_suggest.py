@@ -28,6 +28,7 @@ SYSTEM = (
     "对方给了带字母的选项，就写「A：…」这样的格式，挑对方标了推荐的，除非上下文显示 Lu 不满意。"
     "队友交的东西 Lu 之前反复不满意，就写出具体要改的点，不写客套话。"
     "不确定 Lu 会说什么，就写一句最有用的追问。不编造数字和文件名。"
+    "只回应「Lu 现在要回的是这条」说的事；「说话的样子」只学语气，里面提到的别的项目和内容一律不用。"
 )
 
 _cache: dict = {}            # (channel, target id) -> text
@@ -72,7 +73,7 @@ def build_prompt(target: dict, context: list[dict], mine: list[dict], labels: di
     lines.append(f"Lu 现在要回的是这条（@{target.get('sender')}）：{_short(target.get('text'), 1200)}")
     if mine:
         lines.append("")
-        lines.append("Lu 平时说话的样子：")
+        lines.append("Lu 平时说话的样子（只学语气，不用内容）：")
         lines += [f"- {_short(m.get('text'), 160)}" for m in mine]
     lines.append("")
     lines.append("Lu 下一句：")
@@ -145,8 +146,9 @@ async def suggest(store, config: dict, channel: str, reply_to: int | None, owner
         thread = [m for m in recent if int(m["id"]) < tid and (m.get("reply_to") == target.get("reply_to")
                                                                  or m.get("id") == target.get("reply_to"))]
         context = (thread or [m for m in recent if int(m["id"]) < tid])[-6:]
+        # her tone, from short lines only, so other projects' details don't leak in
         mine = [m for m in store.get_recent(200) if str(m.get("sender", "")).lower() == owner.lower()
-                and not str(m.get("text", "")).startswith(">")][-6:]
+                and not str(m.get("text", "")).startswith(">") and len(str(m.get("text", ""))) <= 40][-5:]
         _count["n"] += 1
         text, err = await (runner or run_model)(cfg, build_prompt(target, context, mine, labels))
         if text:
