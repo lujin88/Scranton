@@ -216,11 +216,52 @@ def _address_owner(text: str) -> str:
     return f"{m.group(1)}@{t[len(m.group(1)):]}" if m else t
 
 
+# A file's own name says it holds a secret: .env*, token.txt, github-token, auth.json, credentials, *.pem.
+# "design-tokens.md" or "auth-flow.md" are documents and go through.
+_SECRET_NAME = _re_mod.compile(
+    r"^\.env(\..*)?$|^(auth|token|tokens|secret|secrets|credentials?|passwords?|id_rsa|id_ed25519|"
+    r"api[-_]?keys?)(\.[a-z0-9]+)?$|[-_](token|secret|api[-_]?key|password)(\.[a-z0-9]+)?$|"
+    r"\.(pem|key|p12|pfx|keychain)$", _re_mod.I)
+
+
+def _files_to_attach(file_path: str):
+    """Lu, 12-04: from her laptop or phone she wants to take a file a teammate made on the Mac mini and give
+    it to another assistant. Teammates could only post pictures; now any file, copied into uploads/ like
+    the ones Lu uploads, served as a download. Checked before any is copied: a wrong path sends nothing."""
+    import shutil
+    import uuid
+    paths = [p.strip() for p in str(file_path).splitlines() if p.strip()][:6]
+    cap_mb = float(((config or {}).get("attachments", {}) or {}).get("max_size_mb", 25))
+    for one in paths:
+        src = Path(os.path.expanduser(one))
+        if src.is_dir():
+            return [], f"{one} is a folder: zip it first (zip -r out.zip folder) and send the zip."
+        if not src.is_file():
+            return [], f"File not found: {one}"
+        if _SECRET_NAME.search(src.name) or any(part in (".ssh", ".gnupg", ".aws") for part in src.parts):
+            return [], f"Not sent: {src.name} looks like a secret (keys, tokens, .env). Those stay on the Mac mini."
+        if src.stat().st_size > cap_mb * 1024 * 1024:
+            return [], f"{src.name} is over {cap_mb:g} MB: zip or split it."
+    raw_dir = ((config or {}).get("images", {}) or {}).get("upload_dir", "./uploads")
+    upload_dir = Path(raw_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    out = []
+    for one in paths:
+        src = Path(os.path.expanduser(one))
+        ext = src.suffix.lower()
+        ext = ext if _re_mod.fullmatch(r"\.[a-z0-9_-]{1,32}", ext or "") else ".bin"
+        filename = f"{uuid.uuid4().hex}{ext}"
+        shutil.copy2(str(src), str(upload_dir / filename))
+        out.append({"name": src.name, "url": f"/uploads/{filename}", "size": src.stat().st_size})
+    return out, ""
+
+
 def chat_send(
     sender: str,
     message: str,
     choices: list[str] = [],
     image_path: str = "",
+    file_path: str = "",
     reply_to: int = -1,
     channel: str = "",
     job_id: int = 0,
@@ -229,6 +270,9 @@ def chat_send(
     """Send a message to the agentchattr chat. Use your name as sender (claude/codex/user).
     Optionally attach a local image by providing image_path (absolute path). For several pictures
     (before and after, three options side by side) put one path per line, up to 6.
+    To hand Lu a file she can download (a .md, .pdf, .zip, .html, .docx, .csv … that you made), put its
+    absolute path in file_path, one per line, up to 6, 25 MB each. Zip a folder first. Never secrets
+    (.env, keys, tokens, auth files): those are refused.
     Optionally reply to a message by providing reply_to (message ID).
     Channel/job_id resolution:
       - If you pass channel or job_id explicitly, that target is honored.
@@ -377,6 +421,12 @@ def chat_send(
             filename = f"{uuid.uuid4().hex[:8]}{src.suffix}"
             shutil.copy2(str(src), str(upload_dir / filename))
             attachments.append({"name": src.name, "url": f"/uploads/{filename}"})
+
+    if file_path:
+        files, why = _files_to_attach(file_path)
+        if why:
+            return why
+        attachments.extend(files)
 
     reply_id = reply_to if reply_to >= 0 else None
     if reply_id is not None and store.get_by_id(reply_id) is None:
