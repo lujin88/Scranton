@@ -31,10 +31,9 @@ def test_job_handed_just_before_the_limit_is_picked_up_again(tmp_path, monkeypat
 def test_every_notice_scranton_posts_for_a_teammate_is_marked():
     import re
     from pathlib import Path
-    src = Path(__file__).parent.parent.joinpath("app.py").read_text("utf-8")
-    start = src.index("_AUTO_NOTE = ")
-    calls = re.findall(r'store\.add\((?:inst\["name"\]|base),.*?\n(?:.*?\n){0,3}?', src[start:])
-    blocks = [src[m.start():src.index("\n    ", src.index(")\n", m.start())) ] for m in re.finditer(r'store\.add\((?:inst\["name"\]|base), ', src)]
+    root = Path(__file__).parent.parent      # app.py and the route modules split out of it (12-04)
+    src = "\n".join(f.read_text("utf-8") for f in [root / "app.py", *sorted(root.glob("scranton_routes_*.py"))])
+    blocks = [src[m.start():src.index("\n    ", src.index(")\n", m.start()))] for m in re.finditer(r'(?:A\.)?store\.add\((?:inst\["name"\]|base), ', src)]
     assert len(blocks) >= 5
     for b in blocks:
         assert "_AUTO_NOTE" in b, b[:120]
