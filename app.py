@@ -2897,6 +2897,8 @@ _CATCHUP_AT: dict[str, float] = {}
 from scranton_routes_pause import router as _r_scranton_routes_pause  # noqa: E402
 from scranton_routes_pause import _for_owner, _msg_card, _owner_told_directly, _paused_channels, _project_channels, _quiet_channel, _row_checker, _sc_board_tick, _sc_check_pokes, _sc_checks, _sc_due_loop, _sc_due_pokes, _sc_idle_pokes, _sc_lu_wrote, _sc_said, _sc_said_chat_answer, _sc_said_note, _sc_today, _sc_today_ask, _sc_today_is_for_scranton, _sc_today_recent, _sc_today_set, _team_held_count, _team_held_file, _team_pause_gate, _team_paused, _team_set_paused, sc_retold, scranton_board_get, scranton_channel_pause, scranton_said_verdict, scranton_team_pause  # noqa: E402,F401
 app.include_router(_r_scranton_routes_pause)
+from scranton_routes_suggest import router as _r_suggest  # noqa: E402
+app.include_router(_r_suggest)
 
 
 # ---- Lessons routes: Lu's corrections become kept preferences per project: scranton_routes_lessons.py (split out 12-04) ----

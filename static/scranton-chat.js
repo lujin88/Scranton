@@ -1108,9 +1108,15 @@
         const input = document.getElementById('input');
         if (!input) return;
         if (paused === undefined) paused = pausedChannels.has(window.activeChannel || 'general') && !keptPaused.has(window.activeChannel || 'general');
-        if (!input.placeholder.startsWith('/continue')) input.dataset.scBasePh = input.placeholder;
-        input.dataset.scSuggest = paused ? '/continue' : '';
-        input.placeholder = paused ? '/continue   (Tab) let the agents go on' : (input.dataset.scBasePh || input.placeholder);
+        const ai = input.classList.contains('sc-has-suggest');     // scranton-suggest.js's own hint
+        if (!input.placeholder.startsWith('/continue') && !ai) input.dataset.scBasePh = input.placeholder;
+        if (paused) {
+            input.dataset.scSuggest = '/continue';
+            input.placeholder = '/continue   (Tab) let the agents go on';
+        } else if (!ai) {
+            input.dataset.scSuggest = '';
+            input.placeholder = input.dataset.scBasePh || input.placeholder;
+        }
     }
     window.scUpdateComposerHint = () => renderPauseDock();
     document.addEventListener('keydown', (e) => {
