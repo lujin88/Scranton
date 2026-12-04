@@ -100,6 +100,23 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-12-04: refactor (Lu 12-03 "A：做")
+- **CSS**: 903 declarations that could never apply (a later rule with the same selector in the same @media wins)
+  removed by `postcss` (script kept in the commit message's method: same selector + property, later wins unless only the
+  earlier one is !important). Checked by dumping computed styles of every element on 9 pages × dark/light × desktop/phone
+  before and after: zero differences. Not done: the 635 `!important` in design-system.css; removing them needs the same
+  check per batch and covers states the capture can't open (menus, hover).
+- **Design check**: see design-system.md "Checks" (`tests/design_lint_baseline.json`).
+- **app.py split**: 7,043 → ~2,500 lines. Routes moved to `scranton_routes_<area>.py` (activity, apikeys, export, jobs,
+  lessons, monthly, pause, plans, report, rules, sessions, terminal, version). Pattern: each module has
+  `router = APIRouter()` and reads the server's state from app at call time (`A = _app()`, then `A.store`, `A.config`,
+  and calls to other functions as `A.<name>`), so `monkeypatch.setattr(app, ...)` still reaches moved code. app.py
+  re-exports every moved function, so `app.<name>` keeps working for tests, mcp_bridge and the rest.
+  `@app.on_event`/exception handlers and module-level state stay in app.py. Checked: route set identical (146),
+  startup/shutdown hooks and handlers identical, every `A.<name>` exists on app, full suite, page capture unchanged.
+- Still in app.py: configure/security/middleware, the store→WebSocket bridge, broadcasting, the WebSocket handler, the
+  due loop. Those use `global` and are the core: next split only with more tests around them.
+
 ## 2026-12-03: monthly review (Lu: "统计退回、不满、「继续」的比例，按模型和按 Bot 分开看" → "A：做")
 - Report → **Monthly** tab (`static/scranton-monthly.js`, `/api/scranton/monthly?month=YYYY-MM`, `scranton_monthly.py`).
   Per teammate: reviews of its work and how many were sent back (QA/视觉/初审/法务 verdict lines with a commit, deduped by

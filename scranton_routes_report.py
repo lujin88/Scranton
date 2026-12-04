@@ -7,8 +7,6 @@ from fastapi import File
 from fastapi import UploadFile
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
-from scranton_routes_apikeys import _sc_mark_fresh
-from scranton_routes_apikeys import _sc_resume_soon
 import asyncio
 import json
 import re as _re
@@ -413,12 +411,12 @@ async def scranton_teammate_update(name: str, request: Request):
                     mcp_bridge.purge_identity(inst)
                     A.registry.clean_renames_for(inst)
         if action in ("start", "restart"):
-            _sc_mark_fresh(name)
+            A._sc_mark_fresh(name)
             res = await asyncio.to_thread(_scranton_ops.ensure_running, [name], A.config)
             if name in res.get("failed", {}):
                 return JSONResponse({"ok": False, "error": res["failed"][name]})
             if action == "restart":
-                asyncio.get_running_loop().create_task(_sc_resume_soon(name))
+                asyncio.get_running_loop().create_task(A._sc_resume_soon(name))
         if action not in ("start", "stop", "restart"):
             return JSONResponse({"ok": False, "error": "unknown action"}, status_code=400)
         return JSONResponse({"ok": True})
