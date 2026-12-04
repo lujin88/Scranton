@@ -160,9 +160,13 @@ def apply_room_subtitle(new: dict):
         room_settings["subtitle"] = cleaned
 
 
+_settings_loaded_from = ""   # which settings.json this process read; only that one may be written
+
+
 def _load_settings():
-    global room_settings
+    global room_settings, _settings_loaded_from
     p = _settings_path()
+    _settings_loaded_from = str(p.resolve())
     if p.exists():
         try:
             saved = json.loads(p.read_text("utf-8"))
@@ -338,6 +342,11 @@ def _daily_ids(cfg: dict) -> list[str]:
 
 def _save_settings():
     p = _settings_path()
+    # 12-04: the local settings.json once came back with 3 of its 21 channels. Something saved the
+    # built-in defaults over it before reading it. A process that never read this file doesn't write it.
+    if str(p.resolve()) != _settings_loaded_from:
+        log.warning("settings not saved: %s was never loaded by this process", p)
+        return
     p.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(p, json.dumps(room_settings, indent=2), "utf-8")
 
