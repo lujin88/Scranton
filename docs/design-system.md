@@ -113,6 +113,12 @@ Then: look at the result next to an existing screen at 1440 and 390 wide, in the
 
 ## Checks
 
+- **Design check (12-04)**: `tests/test_design_tokens.py::test_no_new_design_drift` scans every CSS file for five slips —
+  a colour written out instead of a token, spacing off the scale, radius off the scale, a pixel font size, `!important`.
+  What was there on 12-04 (1,940, 635 of them `!important` in design-system.css) is listed in
+  `tests/design_lint_baseline.json`; anything new fails the suite with how to fix it. After removing old ones, run
+  `python3 tests/test_design_tokens.py --update` (it refuses to add). Not checked yet: a native element where a
+  component exists, and limits like one primary button per page.
 - `tests/test_design_tokens.py` runs with the test suite: every `var(--ds-…)` used without a fallback is defined; no raw pixel font size, no weight outside 400 / 500 / 600 and no outlined button is added beyond what is already there (the counts may only go down).
 - `tools/ds-check.mjs` measures a deck or page in a browser and holds every slide to the project's `design-system/tokens.json` (fonts, type sizes, weights, title size and position). It does not read Scranton's own screens; those are checked by eye against this page.
 - What no check sees: whether it looks good. Take the screenshot and look.
