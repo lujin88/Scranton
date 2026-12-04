@@ -8,7 +8,6 @@
     flex-shrink: 0;
     background: var(--bg-header);
     border-left: none;
-    display: flex;
     flex-direction: column;
     overflow: hidden;
     margin-right: 0;

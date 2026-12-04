@@ -63,19 +63,15 @@ _PX = re.compile(r"(-?\d+(?:\.\d+)?)px")
 def design_findings() -> Counter:
     found = Counter()
     for f in sorted(STATIC.glob("*.css")):
-        css = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), f.read_text("utf-8"), flags=re.S)
-        for line in css.splitlines():
-            t = " ".join(line.split())
-            if not t or ":" not in t:
-                continue
-            for decl in t.split(";"):
-                if ":" not in decl or decl.strip().startswith("--"):
+        css = re.sub(r"/\*.*?\*/", "", f.read_text("utf-8"), flags=re.S)
+        for body in re.findall(r"\{([^{}]*)\}", css):          # innermost blocks: the declarations
+            for decl in body.split(";"):
+                prop, sep, val = decl.partition(":")
+                prop, val = prop.strip().lower(), " ".join(val.split())
+                if not sep or not prop or prop.startswith("--"):
                     continue          # a token being defined is where raw values belong
-                prop, _, val = decl.partition(":")
-                prop = prop.strip().split("{")[-1].strip().lower()
-                val = val.strip().rstrip("}").strip()
                 kinds = []
-                if re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\((?!\s*var\()|\bhsla?\(", val) and prop not in ("content",):
+                if re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\((?!\s*var\()|\bhsla?\(", val) and prop != "content":
                     kinds.append("color")
                 if prop.startswith(("padding", "margin", "gap", "row-gap", "column-gap")):
                     if any(abs(float(n)) not in SPACE_OK for n in _PX.findall(val)):
