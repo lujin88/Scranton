@@ -68,7 +68,7 @@ def _scan(f: Path, parse_line, own_call):
         return None
     c = _files_seen.get(str(f))
     if not c or c["ino"] != st.st_ino or st.st_size < c["off"]:
-        c = {"ino": st.st_ino, "off": 0, "senders": Counter(), "rows": {}, "cwd": "", "model": ""}
+        c = {"ino": st.st_ino, "off": 0, "senders": Counter(), "rows": {}, "cwd": "", "model": "", "tid": "", "parent": ""}
         _files_seen[str(f)] = c
     if st.st_size > c["off"]:
         try:
@@ -87,6 +87,17 @@ def _scan(f: Path, parse_line, own_call):
                     c["cwd"] = m.group(1)
             if "sender" in line and own_call(line):
                 c["senders"].update(_SENDER.findall(line))
+            if '"session_meta"' in line and not c["tid"]:
+                try:
+                    meta = (json.loads(line).get("payload") or {})
+                    c["tid"] = str(meta.get("id") or "")
+                    src = meta.get("source")
+                    spawn = ((src or {}).get("subagent") or {}) if isinstance(src, dict) else {}
+                    spawn = spawn.get("thread_spawn") if isinstance(spawn, dict) else None
+                    if isinstance(spawn, dict):
+                        c["parent"] = str(spawn.get("parent_thread_id") or "")
+                except (ValueError, AttributeError):
+                    pass
             if '"turn_context"' in line or '"session_meta"' in line:
                 m = _MODEL.search(line)
                 if m:
@@ -180,20 +191,30 @@ def _codex_line(line, pos, model=""):
                          model, 0, 0)
 
 
-def _sessions(base: Path, pattern: str, since: float, parse_line, own_call, app: str):
-    """Yield (agent_or_None, [(ts, fresh_in, cached_in, out)], app) per session file."""
-    for f in _files(base, pattern, since):
+def _sessions(base: Path, pattern, since: float, parse_line, own_call, app: str):
+    """Yield (agent_or_None, [(ts, fresh_in, cached_in, out)], app, file, (own id, parent id)) per session."""
+    listed = pattern(base, pattern, since) if callable(pattern) else _files(base, pattern, since)
+    for f in listed:
         got = _scan(f, parse_line, own_call)
         if not got:
             continue
         senders, rows, cwd = got
         rows = [r for r in rows.values() if r[0] >= since]
         if rows:
-            yield _who(senders, cwd), rows, app, f
+            c = _files_seen.get(str(f)) or {}
+            if app == "claude":
+                # a subagent's log sits in <project>/<parent session id>/subagents/
+                own, parent = f.stem, (f.parent.parent.name if f.parent.name == "subagents" else "")
+            else:
+                own, parent = c.get("tid", ""), c.get("parent", "")
+            yield _who(senders, cwd), rows, app, f, (own, parent)
 
 
 def _claude_sessions(since: float, home: Path):
-    return _sessions(home / ".claude" / "projects", "*/*.jsonl", since, _claude_line, _claude_call, "claude")
+    base = home / ".claude" / "projects"
+    # subagents (Task tool) keep their own logs one level down; before 12-04 they weren't counted at all
+    files = lambda b, _p, s: _files(b, "*/*.jsonl", s) + _files(b, "*/*/subagents/*.jsonl", s)   # noqa: E731
+    return _sessions(base, files, since, _claude_line, _claude_call, "claude")
 
 
 def _codex_sessions(since: float, home: Path):
@@ -260,8 +281,12 @@ def _build(msgs: list[dict], team: dict, owner: str, days: int, home: Path | Non
     heavy = []                # (tokens, agent, app, path, first, last) per teammate session
     sessions = Counter()      # app -> session files with use in the period
     matched = Counter()       # app -> of those, ones tied to a teammate
-    for gen in (_claude_sessions(since, home), _codex_sessions(since, home)):
-        for agent, rows, app, path in gen:
+    found = [x for gen in (_claude_sessions(since, home), _codex_sessions(since, home)) for x in gen]
+    owner_of = {(app, ids[0]): agent for agent, _r, app, _p, ids in found if agent and ids[0]}
+    for gen in (found,):
+        for agent, rows, app, path, ids in gen:
+            if not agent and ids[1]:
+                agent = owner_of.get((app, ids[1]))      # a helper it spawned works for the same teammate
             sessions[app] += 1
             agent = base(agent) if agent else None
             if not agent or agent not in handles:
@@ -678,8 +703,11 @@ def daily(msgs: list[dict], team: dict, days: int = 14, home: Path | None = None
         out: dict = defaultdict(lambda: {"calls": 0, "ctx": 0, "tokens": 0,
                                          "app": defaultdict(lambda: {"calls": 0, "ctx": 0, "tokens": 0}),
                                          "wakes": 0, "pm_wakes": 0})
-        for gen in (_claude_sessions(since, home), _codex_sessions(since, home)):
-            for agent, rows, app, _f in gen:
+        found = [x for gen in (_claude_sessions(since, home), _codex_sessions(since, home)) for x in gen]
+        owner_of = {(app, ids[0]): agent for agent, _r, app, _p, ids in found if agent and ids[0]}
+        for gen in (found,):
+            for agent, rows, app, _f, ids in gen:
+                agent = agent or (owner_of.get((app, ids[1])) if ids[1] else None)
                 if not agent or base(agent) not in handles:
                     continue
                 for ts, fresh, cached, o, *_rest in rows:

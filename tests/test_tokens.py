@@ -145,3 +145,37 @@ class Tokens(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Subagents(unittest.TestCase):
+    """12-04: helpers a teammate spawns (Codex spawn_agent, Claude's Task tool) work for that teammate."""
+    def test_helpers_count_for_the_teammate_that_started_them(self):
+        now = time.time()
+        iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))  # noqa: E731
+        tok = lambda t, n: {"timestamp": iso(t), "type": "event_msg", "payload": {"type": "token_count", "info": {  # noqa: E731
+            "last_token_usage": {"input_tokens": n, "cached_input_tokens": 0, "output_tokens": 0}}}}
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            cx = home / ".codex" / "sessions" / "2026"; cx.mkdir(parents=True)
+            main = [{"timestamp": iso(now - 60), "type": "session_meta", "payload": {"id": "T1", "cwd": "/Users/lu/x-worktrees/visualqa"}},
+                    tok(now - 50, 100)]
+            helper = [{"timestamp": iso(now - 40), "type": "session_meta", "payload": {
+                "id": "T2", "cwd": "/Users/lu/x", "source": {"subagent": {"thread_spawn": {"parent_thread_id": "T1"}}}}},
+                tok(now - 30, 40)]
+            mine = [{"timestamp": iso(now - 40), "type": "session_meta", "payload": {"id": "T3", "cwd": "/Users/lu/Documents/Codex/a", "source": "vscode"}},
+                    tok(now - 30, 7)]
+            for n, rows in (("a", main), ("b", helper), ("c", mine)):
+                (cx / f"rollout-{n}.jsonl").write_text("\n".join(json.dumps(x, separators=(",", ":")) for x in rows) + "\n")
+            cl = home / ".claude" / "projects" / "p"; (cl / "S1" / "subagents").mkdir(parents=True)
+            asst = lambda t, n, mid, sender=None: {"type": "assistant", "timestamp": iso(t), "requestId": mid, "message": {  # noqa: E731
+                "id": mid, "content": [{"type": "tool_use", "input": {"sender": sender}}] if sender else [],
+                "usage": {"input_tokens": n, "output_tokens": 0}}}
+            (cl / "S1.jsonl").write_text(json.dumps(asst(now - 20, 10, "m1", "dev")) + "\n")
+            (cl / "S1" / "subagents" / "agent-1.jsonl").write_text(json.dumps(asst(now - 10, 5, "m2")) + "\n")
+            tk._cache.clear(); tk._files_seen.clear()
+            team = {"visualqa": {"command": "codex"}, "dev": {"command": "claude"}}
+            r = tk.build([], team, "Lu", 7, home=home)
+            self.assertEqual({x["agent"]: x["tokens"] for x in r["agents"]}, {"visualqa": 140, "dev": 15})
+            self.assertEqual(r["unassigned"], 7)                     # Lu's own Codex chat stays out
+            day = tk.daily([], team, 7, home=home)
+            self.assertEqual(sum(d["tokens"] for d in day), 155)
