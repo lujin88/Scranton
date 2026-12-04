@@ -551,10 +551,3 @@ design = "Rework cap: when the same deliverable fails review three times in a ro
 [preview]
 # Folders outside the teammates' own that Lu's team hands things over in (11-19).
 roots = ["~/Desktop/Presentation", "~/.buzz/OUTBOX", "~/contour-slide-evidence"]
-
-[suggest]
-# What you'd most likely send next, as grey text in the empty message box; Tab takes it (Lu, 12-04).
-# Written by the cheapest Claude in print mode (no tools, no MCP, nothing saved), one per message
-# waiting on you, at most daily_cap a day. enabled = false turns it off.
-enabled = true
-daily_cap = 150
