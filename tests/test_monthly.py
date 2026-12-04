@@ -144,3 +144,9 @@ def test_first_of_month_post_goes_out_once(tmp_path, monkeypatch):
     asyncio.run(rm._sc_monthly_post_tick())
     posts = [m for m in st.get_recent(10) if "月度回顾" in m["text"]]
     assert len(posts) == 1 and posts[0]["text"].startswith("2026-12 月度回顾") and posts[0]["channel"] == "general"
+
+
+def test_label_of_second_instance_uses_the_teammates_name(monkeypatch):
+    import app
+    monkeypatch.setattr(app, "config", {"agents": {"pm": {"label": "项目经理"}}})
+    assert app._label_of("pm") == "项目经理" and app._label_of("pm-2") == "项目经理" and app._label_of("x") == "x"

@@ -512,12 +512,3 @@ def _sc_due_text(handle: str, it: dict) -> str:
             f"看一下它卡在哪，重新定时间或者换人；不用告诉 Lu，除非要她定。")
 
 
-def _label_of(handle: str) -> str:
-    A = _app()
-    try:
-        return str(((A.config or {}).get("agents", {}).get(handle, {}) or {}).get("label") or handle)
-    except Exception:
-        return handle
-
-
-def _sc_stall_guard(): pass   # holds .at: when the presence loop last ran
