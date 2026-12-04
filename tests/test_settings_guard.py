@@ -19,3 +19,15 @@ def test_unread_settings_are_not_overwritten(tmp_path, monkeypatch):
     app.room_settings["channels"].append("d")
     app._save_settings()                                          # read first: saved
     assert json.loads(f.read_text())["channels"][-1] == "d"
+
+
+def test_messages_by_id_for_old_thread_starts(tmp_path, monkeypatch):
+    import asyncio
+    import scranton_routes_export as ex
+    from store import MessageStore
+    st = MessageStore(str(tmp_path / "log.jsonl"))
+    a = st.add("pm", "start", channel="general")
+    st.add("Lu", "reply", channel="general", reply_to=a["id"])
+    monkeypatch.setattr(app, "store", st)
+    got = asyncio.run(ex.get_messages(ids=f"{a['id']},999,x"))
+    assert [m["text"] for m in got] == ["start"]

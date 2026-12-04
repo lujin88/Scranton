@@ -183,8 +183,11 @@
             // an answer to an option card: show it as picked
             try { const c = findEl(Number(msg.reply_to), container)?.querySelector('.sc-choices'); if (c && c._paint) c._paint(); } catch (_) {}
             const root = rootOf(msg);
+            if (root != null && byId.get(root) && byId.get(root).reply_to != null) loadThreadStart(id);
             if (root != null && root !== id) {
-                if (el) el.classList.add('sc-in-thread');
+                // Tucked into the thread only when the thread's start is on the page to hold it;
+                // otherwise it stays in the channel, so a reply never disappears (Lu, 12-04).
+                if (el && findEl(root, container)) el.classList.add('sc-in-thread');
                 if (!replies.has(root)) replies.set(root, []);
                 const list = replies.get(root);
                 if (!list.some((m) => Number(m.id) === id)) list.push(msg);
@@ -1310,7 +1313,51 @@
     // ------------------------------------------------------------------
     // Thread panel
     // ------------------------------------------------------------------
+    // A thread whose start is older than what the page loaded: fetch the missing messages up the
+    // chain, then file every reply under the real start, so the panel shows the whole conversation.
+    const fetching = new Set();
+    async function loadThreadStart(id) {
+        let cur = byId.get(id), hops = 0;
+        while (cur && cur.reply_to != null && hops++ < 20) {
+            const pid = Number(cur.reply_to);
+            if (!byId.has(pid)) {
+                if (fetching.has(pid)) return null;
+                fetching.add(pid);
+                try {
+                    const got = await fetch(`/api/messages?ids=${pid}`, { headers: { 'X-Session-Token': window.SESSION_TOKEN } }).then((r) => r.json());
+                    if (!Array.isArray(got) || !got.length) return null;
+                    byId.set(pid, got[0]);
+                    (window.scExtraIds = window.scExtraIds || new Set()).add(pid);
+                } catch (_) { return null; } finally { fetching.delete(pid); }
+            }
+            cur = byId.get(pid);
+        }
+        refileReplies();
+        const real = cur ? Number(cur.id) : null;
+        if (activeThread != null && byId.has(activeThread)) {
+            const r = rootOf(byId.get(activeThread));
+            if (r != null && r !== activeThread && byId.has(r)) openThread(r);
+            else renderThread();
+        }
+        return real;
+    }
+    function refileReplies() {
+        replies.clear();
+        [...byId.values()].sort((a, b) => Number(a.id) - Number(b.id)).forEach((m) => {
+            if (m.reply_to == null) return;
+            const root = rootOf(m);
+            if (root == null || root === Number(m.id)) return;
+            if (!replies.has(root)) replies.set(root, []);
+            replies.get(root).push(m);
+        });
+        replies.forEach((_l, root) => { try { paintSummary(root); } catch (_) { /* not on the page */ } });
+    }
     function openThread(rootId) {
+        if (byId.has(rootId)) { const r = rootOf(byId.get(rootId)); if (r != null && byId.has(r)) rootId = r; }   // always the thread's start
+        const start = byId.get(rootId);
+        if (start && start.reply_to != null && !byId.has(Number(start.reply_to))) {
+            loadThreadStart(rootId);     // shows what we have now; moves to the real start when it arrives
+        }
         if (rootId == null || !byId.has(rootId)) return;
         // The right panel shows one thing: this thread replaces details or another thread.
         openThreads.splice(0, openThreads.length, rootId);

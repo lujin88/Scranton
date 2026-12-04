@@ -80,8 +80,12 @@ async def import_history(file: UploadFile = File(...)):
 
 
 @router.get("/api/messages")
-async def get_messages(since_id: int = 0, limit: int = 50, channel: str = ""):
+async def get_messages(since_id: int = 0, limit: int = 50, channel: str = "", ids: str = ""):
     A = _app()
+    if ids:
+        # a thread's older messages the page doesn't have yet (Lu, 12-04: replies to an old thread vanished)
+        want = [int(x) for x in ids.split(",") if x.strip().isdigit()][:20]
+        return [m for m in (A.store.get_by_id(i) for i in want) if m]
     ch = channel if channel else None
     if since_id:
         return A.store.get_since(since_id, channel=ch)
