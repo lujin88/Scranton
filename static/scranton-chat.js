@@ -58,7 +58,10 @@
         let cur = msg, guard = 0;
         while (cur && cur.reply_to != null && guard++ < 50) {
             const parent = byId.get(Number(cur.reply_to));
-            if (!parent) return Number(cur.reply_to);
+            // Lu, 12-04: the thread's first message wasn't loaded (days old), so replies were filed under a
+            // message that isn't on the page and vanished: "按了回复打了字，没有反应". The oldest
+            // message we do have is the thread's start, for the panel and for new replies alike.
+            if (!parent) return Number(cur.id);
             cur = parent;
         }
         return cur ? Number(cur.id) : null;

@@ -27,7 +27,7 @@
         let cur = msg, guard = 0;
         while (cur && cur.reply_to != null && guard++ < 50) {
             const p = window.scMsgs && window.scMsgs.get(Number(cur.reply_to));
-            if (!p) return Number(cur.reply_to);
+            if (!p) return Number(cur.id);   // same as scranton-chat.js rootOf
             cur = p;
         }
         return cur ? Number(cur.id) : null;
