@@ -58,6 +58,18 @@ def test_a_card_about_something_that_moves_needs_it_moving(monkeypatch):
     assert B._motion_needs_motion("pm", "静图：只问停住那一帧的颜色\n" + card, opts, "/tmp/left-right.png") == ""
     assert B._motion_needs_motion("pm", "@Lu 行 12 BMW 整页 PR #224，HEAD 2de6b4c。", ["A. 合 (推荐)", "B. 先不合"], "/tmp/page.png") == ""
     assert B._motion_needs_motion("pm", card, [], "/tmp/left-right.png") == ""      # not a card: the picture rule already covers questions
+    # 12-05: original-speed mp4 on file_path (the /动效 brief) counts; a still + a zip does not
+    assert B._motion_needs_motion("pm", card, opts, "", "/tmp/pip-v2.mp4") == ""
+    assert B._motion_needs_motion("visualqa", "@Lu 行 11 Pip 动效原速视频对过单子。", ["通过（推荐）", "要改"], "", "/out/v2.webm") == ""
+    assert B._motion_needs_motion("pm", card, opts, "/tmp/left-right.png", "/tmp/notes.md").startswith("Not sent.")
+
+
+def test_a_question_with_a_video_file_counts_as_shown(monkeypatch):
+    _setup(monkeypatch)
+    q = "@Lu 行 11 v2 原速视频，通过吗？"
+    assert B._picture_check("motion", q, ["通过（推荐）", "要改"], "", "gratula")[1]
+    assert B._picture_check("motion", q, ["通过（推荐）", "要改"], "", "gratula", "/tmp/v2.mp4")[1] == ""
+    assert B._picture_check("motion", q, ["通过（推荐）", "要改"], "", "gratula", "/tmp/brief.md")[1]
 
 
 def test_a_merge_card_says_how_to_undo_and_what_was_not_checked(monkeypatch):

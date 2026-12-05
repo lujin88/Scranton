@@ -219,9 +219,15 @@ def _address_owner(text: str) -> str:
 # A file's own name says it holds a secret: .env*, token.txt, github-token, auth.json, credentials, *.pem.
 # "design-tokens.md" or "auth-flow.md" are documents and go through.
 _SECRET_NAME = _re_mod.compile(
-    r"^\.env(\..*)?$|^(auth|token|tokens|secret|secrets|credentials?|passwords?|id_rsa|id_ed25519|"
-    r"api[-_]?keys?)(\.[a-z0-9]+)?$|[-_](token|secret|api[-_]?key|password)(\.[a-z0-9]+)?$|"
-    r"\.(pem|key|p12|pfx|keychain)$", _re_mod.I)
+    r"^\.env(\..*)?$|^\.netrc$|^\.git-credentials$|^(auth|token|tokens|secret|secrets|credentials?|"
+    r"passwords?|id_rsa|id_ed25519|api[-_]?keys?)(\.[a-z0-9]+)?$|"
+    r"[-_](token|secret|api[-_]?key|password)(\.[a-z0-9]+)?$|\.(pem|key|p12|pfx|keychain)$", _re_mod.I)
+_MOVING_EXTS = (".gif", ".webp", ".mp4", ".webm", ".mov", ".m4v")
+_VISUAL_EXTS = (".png", ".jpg", ".jpeg", ".bmp", ".svg") + _MOVING_EXTS
+
+
+def _paths_end_with(path: str, suffixes: tuple) -> bool:
+    return any(p.strip().lower().endswith(suffixes) for p in str(path or "").splitlines() if p.strip())
 
 
 def _files_to_attach(file_path: str):
@@ -234,8 +240,12 @@ def _files_to_attach(file_path: str):
     cap_mb = float(((config or {}).get("attachments", {}) or {}).get("max_size_mb", 25))
     for one in paths:
         src = Path(os.path.expanduser(one))
-        if src.is_dir():
+        if src.is_dir() and not src.is_symlink():
             return [], f"{one} is a folder: zip it first (zip -r out.zip folder) and send the zip."
+        if src.is_symlink():
+            # 12-05: a link named plan.md to ~/.ssh/id_ed25519 used to copy the key; the name check
+            # only saw plan.md. Send the real file, not a shortcut.
+            return [], f"Not sent: {src.name} is a link. Send the real file, not a shortcut."
         if not src.is_file():
             return [], f"File not found: {one}"
         if _SECRET_NAME.search(src.name) or any(part in (".ssh", ".gnupg", ".aws") for part in src.parts):
@@ -335,7 +345,7 @@ def chat_send(
     # Block unregistered agent names (stale identity from resumed session)
     if registry and registry.is_agent_family(sender) and not registry.is_registered(sender):
         return f"Error: sender '{sender}' is not registered. Call chat_claim(sender=your_base_name) to get your identity."
-    if not message.strip() and not image_path:
+    if not message.strip() and not image_path and not file_path:
         return "Empty message, not sent."
     message = _address_owner(message)
 
@@ -364,6 +374,11 @@ def chat_send(
             filename = f"{uuid.uuid4().hex[:8]}{src.suffix}"
             shutil.copy2(str(src), str(upload_dir / filename))
             job_attachments = [{"name": src.name, "url": f"/uploads/{filename}"}]
+        if file_path:
+            files, why = _files_to_attach(file_path)
+            if why:
+                return why
+            job_attachments = (job_attachments or []) + files
         msg = jobs.add_message(job_id, sender, text, msg_type=msg_type,
                                attachments=job_attachments)
         if msg is None:
@@ -431,14 +446,14 @@ def chat_send(
     reply_id = reply_to if reply_to >= 0 else None
     if reply_id is not None and store.get_by_id(reply_id) is None:
         return f"Message #{reply_to} not found."
-    message, why_not = _picture_check(sender, message, choices, image_path, channel)
+    message, why_not = _picture_check(sender, message, choices, image_path, channel, file_path)
     if why_not:
         return why_not
     why_not = (_low_lane_hold(sender, message, channel, reply_id)
                or _digest_hold(sender, message, channel, reply_id)
                or _restate_first(sender, message, channel)
                or _first_review_gate(sender, message, channel)
-               or _merge_in_batch(sender, message, choices) or _motion_needs_motion(sender, message, choices, image_path)
+               or _merge_in_batch(sender, message, choices) or _motion_needs_motion(sender, message, choices, image_path, file_path)
                or _github_only_card(sender, message, choices)
                or _merge_card_gaps(sender, message, choices))
     if why_not:
@@ -475,7 +490,7 @@ def chat_send(
             + _direct_hint(sender, msg, clean_choices) + _two_asks_hint(message) + _low_lane_hint(sender, message, channel))
 
 
-def _picture_check(sender: str, message: str, choices, image_path: str, channel: str):
+def _picture_check(sender: str, message: str, choices, image_path: str, channel: str, file_path: str = ""):
     """Lu, 11-18: "PM 经常问我的问题我没办法回答，因为我要他配图，他也不给我配图". That day 12 of
     44 cards and 11 of 29 other questions to her came without a picture. A question to her has to
     show what it is about. Returns (message, error): the message loses its 「无图：…」 line."""
@@ -484,7 +499,8 @@ def _picture_check(sender: str, message: str, choices, image_path: str, channel:
     m = _re_mod.match(r"\s*无图[：:]\s*(\S[^\n]{3,})\n?", text)
     if m:
         return text[m.end():].lstrip() or text, ""          # said why there is nothing to show
-    if not owner or str(image_path or "").strip() or sender.lower() in ("scranton", "system", owner.lower()):
+    # 12-05: file_path is how teammates hand over original-speed mp4/webm; that counts as showing it.
+    if not owner or str(image_path or "").strip() or _paths_end_with(file_path, _VISUAL_EXTS) or sender.lower() in ("scranton", "system", owner.lower()):
         return text, ""
     to_owner = bool(_re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I))
     has_choices = any(isinstance(c, str) and c.strip() for c in (choices or []))
@@ -1416,7 +1432,7 @@ _MOTION_RE = _re_mod.compile(r"视频|动效|动画|录屏|\bvideo\b|\banimation
 _ACCEPT_RE = _re_mod.compile(r"合并?(?![\w一-鿿]*(?:成|到|为))|接受|上线|通过|accept|merge|ship", _re_mod.I)
 
 
-def _motion_needs_motion(sender: str, message: str, choices, image_path: str) -> str:
+def _motion_needs_motion(sender: str, message: str, choices, image_path: str, file_path: str = "") -> str:
     """Lu, 11-22: "我没看到视频长什么样，我怎么决定合不合？" A still does not show speed, easing or a
     jump. A card that asks her to accept something that moves has to carry it moving."""
     owner = _owner_name()
@@ -1430,12 +1446,12 @@ def _motion_needs_motion(sender: str, message: str, choices, image_path: str) ->
         return ""                                  # said why a still is enough (which frame, a poster image)
     if not _MOTION_RE.search(text) or not _ACCEPT_RE.search(text + "\n" + "\n".join(opts)):
         return ""
-    paths = [p.strip().lower() for p in str(image_path or "").splitlines() if p.strip()]
-    if any(p.endswith((".gif", ".webp")) for p in paths):
+    # 12-05: role cards ask for original-speed mp4/webm on file_path; image_path still takes gif/webp.
+    if _paths_end_with(image_path, _MOVING_EXTS) or _paths_end_with(file_path, _MOVING_EXTS):
         return ""
     return (f"Not sent. You are asking {owner} to accept something that moves, with only still pictures: she cannot see its speed "
-            f"or whether it jumps. Record it as a .gif (the real speed, 10 seconds at most) and put it first in image_path. "
-            f"If the question really is about one frame, add a line 「静图：<why a still is enough>」.")
+            f"or whether it jumps. Attach the original-speed .mp4/.webm with file_path, or a .gif (real speed, 10 seconds at most) "
+            f"first in image_path. If the question really is about one frame, add a line 「静图：<why a still is enough>」.")
 
 
 def _two_asks_hint(message: str) -> str:
