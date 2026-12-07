@@ -1,0 +1,165 @@
+"""The approved shelf: everything Lu said yes to, kept in one place with its files.
+
+Lu, 12-07: "我之前在 LinkedIn 上面一样的配置明明已经做完了，怎么做着做着又不见了，又要重新做？有好几次本来很多都
+定稿了，然后又要重新做". The E.ON LinkedIn animation she approved on 12-01 ("可以，就这样", v7) was still in
+the video teammate's own OUTBOX folder; on 12-07 the PM searched other places, found nothing and had it
+redone. Finished work lived only in each teammate's folder and in a chat message days back.
+
+Now, when Lu approves a teammate's message, the files it carries (attachments, OUTBOX paths it names)
+are copied to data/approved/<date>-<row or message>/ and listed in data/approved/INDEX.md, newest first.
+Teammates look there before saying something is lost.
+"""
+import json
+import re
+import shutil
+import time
+from pathlib import Path
+
+# "可以，就这样" "就用这个" "定稿" "好，就这版" "A：可以" — a yes, not "可以吗" / "还不行" / "可以，但…"
+_YES = re.compile(r"(可以|就这样|就这个|用这个|就用|定稿|这版好|这个好|没问题|通过|满意|ok\b|OK\b|好的?[，,。!！ ]|^好$|保留这版)")
+_NO = re.compile(r"(不行|还不|不对|不是|不要|别|重做|再改|改一下|但是|但[，,]|不过|问题|吗[？?]?$|？|\?|为什么|太|有点)")
+_ROW = re.compile(r"行\s?(\d{1,4})")
+_PATH = re.compile(r"((?:~|/Users/[^/\s]+)?[\w.@+-]*/?(?:[\w.@+-]+/)*OUTBOX/[^\s｜|，,；;）)\]]+?\.(?:mp4|webm|mov|gif|png|jpe?g|webp|svg|pdf|zip|html|riv|lottie|json))",
+                   re.I)
+MAX_BYTES = 300 * 1024 * 1024
+
+
+def is_approval(text: str) -> bool:
+    body = re.sub(r"^(@\S+\s*)+", "", str(text or "").strip())
+    body = re.sub(r"^[A-Za-z][：:.]\s*", "", body)          # "A：可以" picks an option and says yes
+    first = body[:40]
+    return bool(_YES.search(first)) and not _NO.search(first)
+
+
+def paths_in(text: str) -> list[str]:
+    seen, out = set(), []
+    for m in _PATH.finditer(str(text or "")):
+        p = m.group(1).rstrip("。.")
+        if p not in seen:
+            seen.add(p)
+            out.append(p)
+    return out
+
+
+def resolve(p: str, sender: str, home: Path, uploads: Path) -> Path | None:
+    """A path as a teammate wrote it ("video/OUTBOX/x.mp4", "OUTBOX/x.mp4", "~/…", "/Users/lu/…")."""
+    cands = []
+    if p.startswith("/Users/"):
+        cands.append(home / Path(*Path(p).parts[3:]))        # /Users/<name>/… on this Mac is ~/…
+        cands.append(Path(p))
+    elif p.startswith("~"):
+        cands.append(home / p[2:])
+    else:
+        base = sender.split("-")[0]
+        for wt in sorted(home.glob("*-worktrees")):
+            cands += [wt / p, wt / base / p]
+        cands += [home / ".scranton" / p, home / p]
+    if p.startswith("/uploads/"):
+        cands.insert(0, uploads / p.split("/uploads/", 1)[1])
+    for c in cands:
+        try:
+            if c.is_file():
+                return c
+        except OSError:
+            continue
+    return None
+
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^\w-]+", "-", s).strip("-")[:40] or "item"
+
+
+class Shelf:
+    def __init__(self, root: Path, home: Path, uploads: Path):
+        self.root, self.home, self.uploads = Path(root), Path(home), Path(uploads)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.idx = self.root / "index.json"
+        try:
+            self.items = json.loads(self.idx.read_text("utf-8"))
+        except (OSError, ValueError):
+            self.items = []
+
+    def has(self, approval_id: int) -> bool:
+        return any(i.get("approval") == approval_id for i in self.items)
+
+    def add(self, approval: dict, target: dict) -> dict | None:
+        """Lu's yes (approval) to a teammate's message (target). Keeps the files the target carries."""
+        if self.has(approval["id"]):
+            return None
+        sender = str(target.get("sender") or "")
+        files = []
+        for a in target.get("attachments") or []:
+            url = str(a.get("url") or "")
+            if url.startswith("/uploads/"):
+                src = self.uploads / url.split("/uploads/", 1)[1]
+                if src.is_file():
+                    files.append((src, a.get("name") or src.name))
+        for p in paths_in(target.get("text")):
+            src = resolve(p, sender, self.home, self.uploads)
+            if src:
+                files.append((src, src.name))
+        if not files:
+            return None
+        row = (_ROW.search(str(target.get("text") or "")) or _ROW.search(str(approval.get("text") or "")))
+        day = time.strftime("%Y-%m-%d", time.localtime(approval.get("timestamp") or time.time()))
+        name = f"{day}-{_slug(target.get('channel') or 'general')}-" + (f"row{row.group(1)}" if row else f"msg{target['id']}")
+        dest = self.root / name
+        n = 2
+        while dest.exists():
+            dest, n = self.root / f"{name}-{n}", n + 1
+        dest.mkdir(parents=True)
+        kept, total = [], 0
+        for src, label in files:
+            size = src.stat().st_size
+            if total + size > MAX_BYTES:
+                continue
+            out = dest / re.sub(r"[^\w.\- ]+", "_", str(label))
+            if out.exists():
+                out = dest / f"{out.stem}-{len(kept)}{out.suffix}"
+            shutil.copy2(src, out)
+            kept.append(str(out))
+            total += size
+        item = {
+            "approval": approval["id"], "target": target["id"], "channel": target.get("channel") or "general",
+            "row": int(row.group(1)) if row else None, "by": sender, "at": approval.get("timestamp"),
+            "said": str(approval.get("text") or "")[:80], "what": re.sub(r"\s+", " ", str(target.get("text") or ""))[:160],
+            "files": kept, "from": [str(s) for s, _ in files],
+        }
+        self.items.append(item)
+        self._save()
+        return item
+
+    def _save(self):
+        self.idx.write_text(json.dumps(self.items, ensure_ascii=False, indent=1), "utf-8")
+        lines = ["# Lu 认可过的成品（新的在上）", "",
+                 "Lu 说「可以」「就这样」「定稿」的东西，文件都复制在这里。说找不到、要重做之前，先在这页搜行号或关键词。", ""]
+        for i in sorted(self.items, key=lambda x: x.get("at") or 0, reverse=True):
+            when = time.strftime("%m-%d %H:%M", time.localtime(i.get("at") or 0))
+            row = f"行 {i['row']} · " if i.get("row") else ""
+            lines.append(f"- **{when}** #{i['channel']} · {row}{i['by']} · Lu：「{i['said']}」（#{i['approval']} 回 #{i['target']}）")
+            lines.append(f"  - {i['what']}")
+            lines += [f"  - `{f}`" for f in i["files"]]
+        (self.root / "INDEX.md").write_text("\n".join(lines) + "\n", "utf-8")
+
+    def search(self, q: str = "", limit: int = 30) -> list[dict]:
+        q = str(q or "").strip().lower()
+        hits = [i for i in self.items if not q or q in json.dumps(i, ensure_ascii=False).lower()
+                or (q.isdigit() and i.get("row") == int(q))]
+        return sorted(hits, key=lambda x: x.get("at") or 0, reverse=True)[:limit]
+
+
+def consider(shelf: Shelf, msg: dict, get_by_id, owner: str, team: set) -> dict | None:
+    """Lu's message: if it says yes to a teammate's message (directly, or to its thread start), keep it."""
+    if str(msg.get("sender") or "").lower() != owner.lower() or not isinstance(msg.get("reply_to"), int):
+        return None
+    if not is_approval(msg.get("text")):
+        return None
+    target = get_by_id(msg["reply_to"])
+    hops = 0
+    while target and hops < 2:          # the message she answered, or the one it answers (a PM's card about it)
+        who = str(target.get("sender") or "").split("-")[0].lower()
+        if who in team and (target.get("attachments") or paths_in(target.get("text"))):
+            return shelf.add(msg, target)
+        target = get_by_id(target["reply_to"]) if isinstance(target.get("reply_to"), int) else None
+        hops += 1
+    return None

@@ -26,3 +26,10 @@ async def scranton_suggest_next(request: Request):
     labels = {k: str(v.get("label") or k) for k, v in ((A.config or {}).get("agents") or {}).items()}
     out = await scranton_suggest.suggest(A.store, A.config or {}, channel, reply_to, owner, labels)
     return JSONResponse(out)
+
+
+@router.get("/api/scranton/approved")
+async def scranton_approved(q: str = "", limit: int = 30):
+    """What Lu approved, newest first, with the kept files (scranton_approved.py)."""
+    A = _app()
+    return JSONResponse({"items": A._sc_shelf().search(q, limit=max(1, min(int(limit), 200)))})

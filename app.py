@@ -761,6 +761,7 @@ def configure(cfg: dict, session_token: str = ""):
     threading.Thread(target=_warm_tokens, daemon=True).start()
 
     _sc_schedule_migrate()
+    _sc_shelf_backfill()
     # --- Schedule runner: fires due scheduled prompts every 30s ---
     def _schedule_runner():
         import time as _time
@@ -1224,6 +1225,8 @@ async def _handle_new_message(msg: dict):
         _sc_board_follow(msg, sender, text, channel, msg_type, is_owner)
     except Exception:
         _log_rate_limited("board follow failed")
+    if is_owner and msg_type == "chat":
+        _sc_keep_approved(msg)
     # Scranton: a DM whose handle isn't a teammate would route nowhere silently.
     if (channel.startswith("dm-") and not raw_targets and msg_type == "chat"
             and sender.lower() == str(room_settings.get("username", "")).lower()
@@ -1605,6 +1608,57 @@ def _row_waits_on(r: dict, rid: int) -> bool:
     except Exception:
         q = None
     return bool(q and q.get("reply_to") == rid)
+
+
+_sc_shelf_obj = None
+
+
+def _sc_shelf():
+    """data/approved: what Lu said yes to, with its files (scranton_approved.py, Lu 12-07)."""
+    global _sc_shelf_obj
+    if _sc_shelf_obj is None:
+        import scranton_approved
+        data_dir = Path((config or {}).get("server", {}).get("data_dir", "./data"))
+        uploads = Path(((config or {}).get("images", {}) or {}).get("upload_dir", "./uploads"))
+        _sc_shelf_obj = scranton_approved.Shelf(data_dir / "approved", Path.home(), uploads)
+    return _sc_shelf_obj
+
+
+def _sc_keep_approved(msg: dict, wait: bool = False) -> None:
+    """Copying files can take a moment: done off the event loop."""
+    import threading
+    import scranton_approved
+
+    def work():
+        try:
+            owner = str(room_settings.get("username") or "Lu")
+            team = set(((config or {}).get("agents") or {}).keys())
+            scranton_approved.consider(_sc_shelf(), msg, store.get_by_id, owner, team)
+        except Exception:
+            log.exception("approved shelf")
+    if wait:
+        work()
+    else:
+        threading.Thread(target=work, daemon=True).start()
+
+
+def _sc_shelf_backfill() -> None:
+    """Once: go through what Lu already approved, so the shelf starts with the past weeks."""
+    if room_settings.get("approved_backfilled_1207") or store is None:
+        return
+    import threading
+
+    def work():
+        try:
+            owner = str(room_settings.get("username") or "Lu").lower()
+            for m in store.get_since(0):
+                if str(m.get("sender") or "").lower() == owner and isinstance(m.get("reply_to"), int):
+                    _sc_keep_approved(m, wait=True)
+            room_settings["approved_backfilled_1207"] = True
+            _save_settings()
+        except Exception:
+            log.exception("approved backfill")
+    threading.Thread(target=work, daemon=True).start()
 
 
 def _sc_board_follow(msg: dict, sender: str, text: str, channel: str, msg_type: str, is_owner: bool) -> None:

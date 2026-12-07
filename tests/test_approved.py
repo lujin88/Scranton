@@ -1,0 +1,48 @@
+"""The approved shelf (Lu 12-07: finished work kept getting redone because nobody could find it)."""
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import scranton_approved as ap
+
+
+def test_what_counts_as_yes():
+    for t in ("可以，就这样", "@pm A：可以，往下走（推荐）", "就用这个", "定稿", "好，就这版", "OK"):
+        assert ap.is_approval(t), t
+    for t in ("可以吗？", "还不行", "可以，但是左边再改一下", "不是这个", "为什么没动", "有点慢"):
+        assert not ap.is_approval(t), t
+
+
+def test_files_named_in_a_message_are_kept(tmp_path):
+    home = tmp_path / "home"
+    out = home / "LuJin-Portfolio-worktrees" / "video" / "OUTBOX" / "row90-render"
+    out.mkdir(parents=True)
+    (out / "final-8s-v7.mp4").write_bytes(b"mp4")
+    up = tmp_path / "uploads"; up.mkdir(); (up / "abc.gif").write_bytes(b"gif")
+    shelf = ap.Shelf(tmp_path / "approved", home, up)
+    msgs = {
+        10: {"id": 10, "sender": "video", "channel": "lu-portfolio", "timestamp": time.time(),
+             "text": "@Lu 行 90：8 秒动图做好了 video/OUTBOX/row90-render/final-8s-v7.mp4｜预览见附件",
+             "attachments": [{"url": "/uploads/abc.gif", "name": "preview.gif"}]},
+        11: {"id": 11, "sender": "Lu", "reply_to": 10, "text": "可以，就这样", "timestamp": time.time()},
+        12: {"id": 12, "sender": "Lu", "reply_to": 10, "text": "还不行", "timestamp": time.time()},
+    }
+    item = ap.consider(shelf, msgs[11], msgs.get, "Lu", {"video", "pm"})
+    assert item and item["row"] == 90 and len(item["files"]) == 2
+    assert all(Path(f).is_file() for f in item["files"])
+    assert ap.consider(shelf, msgs[11], msgs.get, "Lu", {"video"}) is None        # once
+    assert ap.consider(shelf, msgs[12], msgs.get, "Lu", {"video"}) is None        # not a yes
+    idx = (tmp_path / "approved" / "INDEX.md").read_text("utf-8")
+    assert "行 90" in idx and "final-8s-v7.mp4" in idx and "可以，就这样" in idx
+    assert ap.Shelf(tmp_path / "approved", home, up).search("90")[0]["target"] == 10   # kept on disk
+
+
+def test_a_yes_to_the_pms_card_keeps_the_teammates_file(tmp_path):
+    home = tmp_path / "h"; (home / ".scranton" / "OUTBOX").mkdir(parents=True)
+    (home / ".scranton" / "OUTBOX" / "a.png").write_bytes(b"png")
+    shelf = ap.Shelf(tmp_path / "ap", home, tmp_path / "up")
+    msgs = {1: {"id": 1, "sender": "visual", "channel": "c", "text": "图在 OUTBOX/a.png"},
+            2: {"id": 2, "sender": "pm", "channel": "c", "reply_to": 1, "text": "@Lu A 用 B 改"},
+            3: {"id": 3, "sender": "Lu", "reply_to": 2, "text": "A：可以", "timestamp": time.time()}}
+    assert ap.consider(shelf, msgs[3], msgs.get, "Lu", {"visual", "pm"})["by"] == "visual"
