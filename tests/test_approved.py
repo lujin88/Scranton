@@ -8,11 +8,14 @@ import scranton_approved as ap
 
 
 def test_what_counts_as_yes():
-    for t in ("可以，就这样", "@pm A：可以，往下走（推荐）", "就用这个", "定稿", "好，就这版", "OK"):
+    for t in ("可以，就这样", "@pm A：A. 可以，往下走（推荐）", "@pm 2A：可以（推荐）", "就用这个", "定稿",
+              "好，就这版", "OK", "@motion A：原速节奏可以，保留这版", "@pm A：A. 就用这版，网页静图也换成视频第一帧"):
         assert ap.is_approval(t), t
     assert ap.is_approval("@video 行 90：可以，就这样。")
     for t in ("可以吗？", "还不行", "可以，但是左边再改一下", "不是这个", "为什么没动", "有点慢",
-              "@pm D：定帧我不满意。它的弹跳感觉没有做出来", "> 项目经理: A 可以\n@pm 这个还不行"):
+              "@pm D：定帧我不满意。它的弹跳感觉没有做出来", "> 项目经理: A 可以\n@pm 这个还不行",
+              "@pm D：可以快一点", "@pm D：BMW 会有新的页面。你觉得小标题要去掉的话是可以去掉的",
+              "@visual2 C：我觉得主要内容还是要用白色的 highlight"):
         assert not ap.is_approval(t), t
 
 

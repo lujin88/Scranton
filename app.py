@@ -1634,7 +1634,7 @@ def _sc_keep_approved(msg: dict, wait: bool = False) -> None:
             owner = str(room_settings.get("username") or "Lu")
             team = set(((config or {}).get("agents") or {}).keys())
             scranton_approved.consider(_sc_shelf(), msg, store.get_by_id, owner, team,
-                                       recent=lambda ch: store.get_recent(400, channel=ch))
+                                       recent=lambda ch: store.get_recent(4000, channel=ch))
         except Exception:
             log.exception("approved shelf")
     if wait:
@@ -1646,7 +1646,7 @@ def _sc_keep_approved(msg: dict, wait: bool = False) -> None:
 def _sc_shelf_backfill() -> None:
     """Once: go through what Lu already approved, so the shelf starts with the past weeks."""
     global _sc_shelf_obj
-    if room_settings.get("approved_backfilled_1207b") or store is None:
+    if room_settings.get("approved_backfilled_1207c") or store is None:
         return
     # the first pass (12-07 19:5x) also kept two "not yet" answers and quoted cards: start the shelf over,
     # keeping that first one beside it
@@ -1662,7 +1662,7 @@ def _sc_shelf_backfill() -> None:
             for m in store.get_since(0):
                 if str(m.get("sender") or "").lower() == owner and isinstance(m.get("reply_to"), int):
                     _sc_keep_approved(m, wait=True)
-            room_settings["approved_backfilled_1207b"] = True
+            room_settings["approved_backfilled_1207c"] = True
             _save_settings()
         except Exception:
             log.exception("approved backfill")

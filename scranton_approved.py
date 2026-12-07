@@ -29,12 +29,22 @@ def own_words(text: str) -> str:
     return "\n".join(l for l in str(text or "").splitlines() if not l.lstrip().startswith(">")).strip()
 
 
+# A plain yes. "可以" alone is too loose ("可以快一点", "可以去掉"), so it only counts as the whole answer
+# or on a picked option ("A. 可以，往下走（推荐）").
+_STRONG = re.compile(r"(就这样|定稿|就用这|用这版|就这版|保留这版|这版可以|这版好|没问题|满意|通过)")
+_PLAIN = re.compile(r"^(可以|好|好的|行|OK|ok|可以的|挺好|很好)[。！!～~]*$")
+_OPTION = re.compile(r"^\d?[A-Ca-c][：:.]\s*[A-Ca-c]?\.?\s*(可以|就用|用这|保留|就这样|按这|这个幅度可以|合)")
+
+
 def is_approval(text: str) -> bool:
-    body = re.sub(r"^(@\S+\s*)+", "", own_words(text))
+    body = re.sub(r"^(@\S+\s*)+", "", own_words(text)).strip()
     body = re.sub(r"^行\s?\d{1,4}\s*[：:，,]?\s*", "", body)    # "@video 行 90：可以，就这样"
-    body = re.sub(r"^[A-Za-z][：:.]\s*", "", body)          # "A：可以" picks an option and says yes
     first = body[:40]
-    return bool(_YES.search(first)) and not _NO.search(first)
+    if _NO.search(first):
+        return False
+    if re.match(r"^\d?[Dd][：:]", first):                   # D = her own words: only a strong yes counts
+        return bool(_STRONG.search(first))
+    return bool(_STRONG.search(first) or _PLAIN.match(first) or _OPTION.match(first))
 
 
 def paths_in(text: str) -> list[str]:
@@ -166,7 +176,13 @@ def consider(shelf: Shelf, msg: dict, get_by_id, owner: str, team: set, recent=N
         who = {h.lower() for h in re.findall(r"@([\w-]+)", words[:40])} & team
         if not (row and who and recent):
             return None
-        for m in sorted(recent(msg.get("channel")), key=lambda x: -int(x.get("id") or 0)):
+        msgs = list(recent(msg.get("channel")))
+        # the teammate often posts the final file right after her yes, naming her message ("Lu #28297")
+        for m in sorted(msgs, key=lambda x: int(x.get("id") or 0)):
+            if int(m.get("id") or 0) > int(msg["id"]) and str(m.get("sender") or "").split("-")[0].lower() in who \
+                    and f"#{msg['id']}" in str(m.get("text") or "") and (m.get("attachments") or paths_in(m.get("text"))):
+                return shelf.add(msg, m)
+        for m in sorted(msgs, key=lambda x: -int(x.get("id") or 0)):
             if int(m.get("id") or 0) >= int(msg["id"]) or str(m.get("sender") or "").split("-")[0].lower() not in who:
                 continue
             if _ROW.search(str(m.get("text") or "")) and _ROW.search(str(m.get("text") or "")).group(1) == row.group(1) \
