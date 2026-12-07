@@ -10,7 +10,9 @@ import scranton_approved as ap
 def test_what_counts_as_yes():
     for t in ("可以，就这样", "@pm A：可以，往下走（推荐）", "就用这个", "定稿", "好，就这版", "OK"):
         assert ap.is_approval(t), t
-    for t in ("可以吗？", "还不行", "可以，但是左边再改一下", "不是这个", "为什么没动", "有点慢"):
+    assert ap.is_approval("@video 行 90：可以，就这样。")
+    for t in ("可以吗？", "还不行", "可以，但是左边再改一下", "不是这个", "为什么没动", "有点慢",
+              "@pm D：定帧我不满意。它的弹跳感觉没有做出来", "> 项目经理: A 可以\n@pm 这个还不行"):
         assert not ap.is_approval(t), t
 
 
@@ -46,3 +48,15 @@ def test_a_yes_to_the_pms_card_keeps_the_teammates_file(tmp_path):
             2: {"id": 2, "sender": "pm", "channel": "c", "reply_to": 1, "text": "@Lu A 用 B 改"},
             3: {"id": 3, "sender": "Lu", "reply_to": 2, "text": "A：可以", "timestamp": time.time()}}
     assert ap.consider(shelf, msgs[3], msgs.get, "Lu", {"visual", "pm"})["by"] == "visual"
+
+
+def test_at_teammate_with_a_row_finds_its_delivery(tmp_path):
+    home = tmp_path / "h"; d = home / "X-worktrees" / "video" / "OUTBOX"; d.mkdir(parents=True)
+    (d / "v7.mp4").write_bytes(b"x")
+    shelf = ap.Shelf(tmp_path / "ap", home, tmp_path / "up")
+    chan = [{"id": 5, "sender": "video", "channel": "c", "text": "行 90 v6 OUTBOX/v6.mp4"},
+            {"id": 6, "sender": "video", "channel": "c", "text": "行 90 定稿 OUTBOX/v7.mp4"},
+            {"id": 7, "sender": "pm", "channel": "c", "text": "行 91 OUTBOX/v7.mp4"}]
+    lu = {"id": 8, "sender": "Lu", "channel": "c", "text": "@video 行 90：可以，就这样。", "timestamp": time.time()}
+    item = ap.consider(shelf, lu, {m["id"]: m for m in chan}.get, "Lu", {"video", "pm"}, recent=lambda ch: chan)
+    assert item and item["target"] == 6 and item["row"] == 90

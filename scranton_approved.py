@@ -17,15 +17,21 @@ from pathlib import Path
 
 # "可以，就这样" "就用这个" "定稿" "好，就这版" "A：可以" — a yes, not "可以吗" / "还不行" / "可以，但…"
 _YES = re.compile(r"(可以|就这样|就这个|用这个|就用|定稿|这版好|这个好|没问题|通过|满意|ok\b|OK\b|好的?[，,。!！ ]|^好$|保留这版)")
-_NO = re.compile(r"(不行|还不|不对|不是|不要|别|重做|再改|改一下|但是|但[，,]|不过|问题|吗[？?]?$|？|\?|为什么|太|有点)")
+_NO = re.compile(r"(不行|还不|不对|不是|不要|不满|不喜欢|不够|没有|没做|别|重做|再改|改一下|但是|但[，,]|不过|问题|吗[？?]?$|？|\?|为什么|太|有点)")
 _ROW = re.compile(r"行\s?(\d{1,4})")
 _PATH = re.compile(r"((?:~|/Users/[^/\s]+)?[\w.@+-]*/?(?:[\w.@+-]+/)*OUTBOX/[^\s｜|，,；;）)\]]+?\.(?:mp4|webm|mov|gif|png|jpe?g|webp|svg|pdf|zip|html|riv|lottie|json))",
                    re.I)
 MAX_BYTES = 300 * 1024 * 1024
 
 
+def own_words(text: str) -> str:
+    """Her words without the quoted message she replied with ("> 项目经理: …")."""
+    return "\n".join(l for l in str(text or "").splitlines() if not l.lstrip().startswith(">")).strip()
+
+
 def is_approval(text: str) -> bool:
-    body = re.sub(r"^(@\S+\s*)+", "", str(text or "").strip())
+    body = re.sub(r"^(@\S+\s*)+", "", own_words(text))
+    body = re.sub(r"^行\s?\d{1,4}\s*[：:，,]?\s*", "", body)    # "@video 行 90：可以，就这样"
     body = re.sub(r"^[A-Za-z][：:.]\s*", "", body)          # "A：可以" picks an option and says yes
     first = body[:40]
     return bool(_YES.search(first)) and not _NO.search(first)
@@ -148,11 +154,24 @@ class Shelf:
         return sorted(hits, key=lambda x: x.get("at") or 0, reverse=True)[:limit]
 
 
-def consider(shelf: Shelf, msg: dict, get_by_id, owner: str, team: set) -> dict | None:
-    """Lu's message: if it says yes to a teammate's message (directly, or to its thread start), keep it."""
-    if str(msg.get("sender") or "").lower() != owner.lower() or not isinstance(msg.get("reply_to"), int):
+def consider(shelf: Shelf, msg: dict, get_by_id, owner: str, team: set, recent=None) -> dict | None:
+    """Lu's message: if it says yes to a teammate's message, keep that message's files.
+    Which message: the one she replied to (or the one that answers), else, for "@video 行 90：可以", the
+    newest earlier message in the channel from that teammate about that row that carries files."""
+    if str(msg.get("sender") or "").lower() != owner.lower() or not is_approval(msg.get("text")):
         return None
-    if not is_approval(msg.get("text")):
+    if not isinstance(msg.get("reply_to"), int):
+        words = own_words(msg.get("text"))
+        row = _ROW.search(words[:30])
+        who = {h.lower() for h in re.findall(r"@([\w-]+)", words[:40])} & team
+        if not (row and who and recent):
+            return None
+        for m in sorted(recent(msg.get("channel")), key=lambda x: -int(x.get("id") or 0)):
+            if int(m.get("id") or 0) >= int(msg["id"]) or str(m.get("sender") or "").split("-")[0].lower() not in who:
+                continue
+            if _ROW.search(str(m.get("text") or "")) and _ROW.search(str(m.get("text") or "")).group(1) == row.group(1) \
+                    and (m.get("attachments") or paths_in(m.get("text"))):
+                return shelf.add(msg, m)
         return None
     target = get_by_id(msg["reply_to"])
     hops = 0
