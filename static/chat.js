@@ -2287,6 +2287,7 @@ const SLASH_COMMANDS = [
     { cmd: '/visual', desc: 'Visual brief', broadcast: false, hidden: true },
     { cmd: '/动效', desc: 'Motion brief: start and end frame, how it moves, which version to build on (⌥⇧M)', broadcast: false },
     { cmd: '/motion', desc: 'Motion brief', broadcast: false, hidden: true },
+    { cmd: '/接回', desc: 'Catch me up here: what happened since my last message and what needs me (automatic after 2 h away)', broadcast: false },
     { cmd: '/continue', desc: 'Resume after loop guard pauses', broadcast: false },
     { cmd: '/clear', desc: 'Clear messages in current channel', broadcast: false },
 ];
