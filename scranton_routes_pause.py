@@ -445,6 +445,30 @@ async def scranton_channel_pause(request: Request):
     return JSONResponse({"ok": True, "paused": ch in cur})
 
 
+_SAID_STUCK = _re.compile(r"(卡在|blocked|没在做|没法做|做不了|等 ?Lu|等你|没有可接|没有原稿)", _re.I)
+
+
+def _said_stuck(ch: str, h: str, row: dict) -> bool:
+    """The teammate already said, after its last nudge, that this row is stuck and why (12-07: video
+    said "卡在源文件…请记为 blocked" and got nudged again 30 minutes later). Waiting on someone else
+    is the PM's to sort out, not a reason to wake it again."""
+    A = _app()
+    try:
+        since = max(float(row.get("poked") or 0), float(row.get("due_poked") or 0))
+        rid = str(row.get("id"))
+        for m in reversed(A.store.get_recent(120, channel=ch)):
+            if float(m.get("timestamp") or 0) <= since:
+                break
+            if str(m.get("sender") or "").split("-")[0] != h:
+                continue
+            t = str(m.get("text") or "")
+            if _SAID_STUCK.search(t[:200]) and _re.search(rf"行\s?{rid}(?!\d)", t[:120]):
+                return True
+    except Exception:
+        return False
+    return False
+
+
 def _sc_idle_pokes(board, now: float) -> list[tuple[str, str, int | None, str]]:
     """Lu, 11-12: a row said 在做 while the teammate sat at its prompt (it said "转入定帧任务" and its
     turn ended; nobody woke it). Running, quiet for 15+ min, with a 在做 row: poke it once per 30 min.
@@ -472,6 +496,8 @@ def _sc_idle_pokes(board, now: float) -> list[tuple[str, str, int | None, str]]:
                 # people waiting on someone else, each one a paid wake-up).
                 if float(r.get("poked") or 0) < float(r.get("at") or 0):
                     r["pokes"] = 0
+                if r.get("poked") and _said_stuck(ch, h, r):
+                    continue
                 if int(r.get("pokes") or 0) >= 2:
                     continue
                 r["poked"] = now
@@ -514,6 +540,8 @@ def _sc_due_pokes(board, now: float) -> list[tuple[str, str, int | None, str]]:
                     continue
                 quiet = min((A._sc_idle_since.get(n, now) for n in names), default=now)
                 if now - quiet < 600 or int(r.get("due_pokes") or 0) >= 2 or now - float(r.get("due_poked") or 0) < 1800:
+                    continue
+                if r.get("due_poked") and _said_stuck(ch, h, r):
                     continue
                 r["due_poked"] = now
                 r["due_pokes"] = int(r.get("due_pokes") or 0) + 1

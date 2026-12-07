@@ -120,3 +120,21 @@ def test_overdue_and_idle_row_gets_one_nudge_not_two(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "_quiet_channel", lambda ch: False)
     first = app._sc_idle_pokes(B, now) + app._sc_due_pokes(B, now)
     assert len(first) == 1
+
+
+def test_no_second_nudge_after_the_teammate_says_it_is_stuck(tmp_path, monkeypatch):
+    import app, mcp_bridge
+    from store import MessageStore
+    st = MessageStore(str(tmp_path / "log.jsonl"))
+    B = b.Board(tmp_path / "board.json")
+    now = time.time()
+    row = B.upsert("c", "pm", ask="E.ON 1:1", state="doing", who="video", now=now - 4 * 3600)
+    monkeypatch.setattr(app, "store", st)
+    monkeypatch.setattr(app, "config", {"agents": {"video": {}}})
+    monkeypatch.setattr(mcp_bridge, "_presence", {"video": now + 1890})
+    monkeypatch.setattr(mcp_bridge, "_activity", {"video": False})
+    monkeypatch.setattr(app, "_sc_idle_since", {"video": now - 20 * 60})
+    monkeypatch.setattr(app, "_quiet_channel", lambda ch: False)
+    assert len(app._sc_idle_pokes(B, now)) == 1
+    st.add("video", f"行 {row['id']} 卡在源文件：等 Lu 的原文件，请记为 blocked", channel="c")
+    assert app._sc_idle_pokes(B, now + 1900) == []

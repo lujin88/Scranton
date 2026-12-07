@@ -100,6 +100,16 @@ busy with work that needs no decision from her, and not to produce more for her 
 - Phones cannot put channels into groups (hover only). Claude and Gemini model lists are still
   written by hand; only Codex reads the live list.
 
+## 2026-12-04 – 12-08 (short)
+- Threads with an old start: page fetches the start (`/api/messages?ids=`), files replies under it; a reply never hides.
+- Tab suggestions: `scranton_suggest.py` (Claude Haiku print mode, no tools/MCP/settings, nothing saved), 150/day.
+- `/动效` brief (⌥⇧M) and motion rules in role cards; Catch up button removed (`/接回` stays; auto after 2 h away).
+- Teammates can post any file (`chat_send file_path`, secrets refused).
+- Approved shelf: `scranton_approved.py`, `data/approved/INDEX.md`; Lu's yes (reply, picked option, or "@x 行 N：可以")
+  copies the files; backfilled; `/api/scranton/approved?q=`. PM/makers search it before calling anything lost.
+- Nudges: one per row per half hour (idle + overdue no longer both fire); none after the owner says it's stuck.
+- settings.json is only written by a process that read it. Token report credits spawned helpers to the teammate.
+
 ## 2026-12-04: refactor (Lu 12-03 "A：做")
 - **CSS**: 903 declarations that could never apply (a later rule with the same selector in the same @media wins)
   removed by `postcss` (script kept in the commit message's method: same selector + property, later wins unless only the
