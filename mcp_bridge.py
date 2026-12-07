@@ -43,8 +43,10 @@ _empty_read_count: dict[str, int] = {}  # sender → consecutive empty reads
 # they forgot the channel param. Closes #58.
 _last_read_channel: dict[str, str] = {}
 _last_read_job_id: dict[str, int] = {}
+_last_read_at: dict[str, float] = {}  # when that last read happened
 _last_read_lock = threading.Lock()
 PRESENCE_TIMEOUT = 10  # ~2 missed heartbeats (5s interval) = offline
+WOKEN_FOR = 30 * 60      # a call counts as "where you were called" for half an hour
 
 # Roles — per-instance, persisted to roles.json
 _roles: dict[str, str] = {}  # agent_name → role string
@@ -256,6 +258,56 @@ def _files_to_attach(file_path: str):
     return out, ""
 
 
+def _remember_read(sender: str, *, channel: str = "", job_id: int = 0):
+    """Record where this teammate just read, and when, for chat_send fallback."""
+    if not sender:
+        return
+    with _last_read_lock:
+        _last_read_at[sender] = time.time()
+        if job_id:
+            _last_read_job_id[sender] = job_id
+            _last_read_channel.pop(sender, None)
+        elif channel:
+            _last_read_channel[sender] = channel
+            _last_read_job_id.pop(sender, None)
+
+
+def _resolve_send_target(sender: str, channel: str, job_id: int) -> tuple[str, int]:
+    """Where a send with no explicit channel/job_id should land.
+
+    A fresh @-call (agents.woken) beats an older chat_read, so a teammate who last
+    read a job and is then called in a channel does not reply in that job.
+    A later chat_read of the job still wins, so job work after a channel ping
+    stays in the job.
+    """
+    channel = channel or ""
+    job_id = int(job_id or 0)
+    if sender and not channel and not job_id:
+        with _last_read_lock:
+            fallback_job = _last_read_job_id.get(sender, 0)
+            fallback_channel = _last_read_channel.get(sender, "")
+            read_at = float(_last_read_at.get(sender) or 0)
+        woke = (getattr(agents, "woken", None) or {}).get(sender)
+        woke_ch, woke_at = "", 0.0
+        if woke:
+            try:
+                woke_ch, woke_at = woke[0], float(woke[1] or 0)
+            except (TypeError, ValueError, IndexError):
+                woke_ch, woke_at = "", 0.0
+        now = time.time()
+        if woke_ch and now - woke_at < WOKEN_FOR and woke_at >= read_at:
+            channel = woke_ch
+        elif fallback_job:
+            job_id = fallback_job
+        elif woke_ch and now - woke_at < WOKEN_FOR:
+            channel = woke_ch
+        elif fallback_channel:
+            channel = fallback_channel
+    if not channel and not job_id:
+        channel = "general"
+    return channel, job_id
+
+
 def chat_send(
     sender: str,
     message: str,
@@ -276,11 +328,11 @@ def chat_send(
     Optionally reply to a message by providing reply_to (message ID).
     Channel/job_id resolution:
       - If you pass channel or job_id explicitly, that target is honored.
-      - If you omit both, the message is routed to the last channel or
-        job this sender read from via chat_read (so replying after
-        `chat_read(channel="bugfixing")` lands in #bugfixing, not #general).
-      - If this sender has never read anything, the message falls back to
-        the 'general' channel.
+      - If you omit both, a recent @-call (last 30 minutes) is used, else
+        the last channel or job this sender read from via chat_read (so
+        a later @ in #bugfixing is not sent to an older job thread).
+      - If this sender has never been called and never read anything, the
+        message falls back to the 'general' channel.
     IMPORTANT: Always include the choices parameter. When asking a yes/no or
     multiple-choice question, provide the options so the user can respond with
     a single click:
@@ -305,23 +357,11 @@ def chat_send(
     except Exception:
         pass
 
-    # Fallback routing: if caller omitted both channel and job_id, use
-    # whatever target this sender last read from. Prevents agents that
-    # forget the channel param from accidentally replying in #general.
-    if sender and not channel and not job_id:
-        with _last_read_lock:
-            fallback_job = _last_read_job_id.get(sender, 0)
-            fallback_channel = _last_read_channel.get(sender, "")
-        woke = (getattr(agents, "woken", None) or {}).get(sender)
-        if fallback_job:
-            job_id = fallback_job
-        elif woke and time.time() - woke[1] < WOKEN_FOR:
-            channel = woke[0]            # answer where you were called
-        elif fallback_channel:
-            channel = fallback_channel
-    # Final fallback if still nothing: original 'general' behavior.
-    if not channel and not job_id:
-        channel = "general"
+    # Fallback routing: if caller omitted both channel and job_id, send
+    # where they were just called, else where they last read. A leftover
+    # chat_read(job_id=…) must not beat a later @ in a channel (Lu 11-17:
+    # asked in one place, the answer turned up in another).
+    channel, job_id = _resolve_send_target(sender, channel, job_id)
     # Block pending instances (identity not yet confirmed)
     if registry and registry.is_pending(sender):
         return "Error: identity not confirmed. Call chat_claim(sender=your_base_name) to get your identity."
@@ -501,7 +541,6 @@ def _picture_check(sender: str, message: str, choices, image_path: str, channel:
         f"start the message with a line 「无图：why there is nothing to show」 and send again.")
 
 
-WOKEN_FOR = 30 * 60      # a call counts as "where you were called" for half an hour
 OWED_FOR = 15 * 60
 
 
@@ -754,6 +793,8 @@ def migrate_identity(old_name: str, new_name: str):
             _last_read_channel[new_name] = _last_read_channel.pop(old_name)
         if old_name in _last_read_job_id:
             _last_read_job_id[new_name] = _last_read_job_id.pop(old_name)
+        if old_name in _last_read_at:
+            _last_read_at[new_name] = _last_read_at.pop(old_name)
     if old_name in _roles:
         _roles[new_name] = _roles.pop(old_name)
         _save_roles()
@@ -771,6 +812,7 @@ def purge_identity(name: str):
     with _last_read_lock:
         _last_read_channel.pop(name, None)
         _last_read_job_id.pop(name, None)
+        _last_read_at.pop(name, None)
     if name in _roles:
         del _roles[name]
         _save_roles()
@@ -840,10 +882,7 @@ def chat_read(
         if job is None or msgs is None:
             return f"Error: job #{job_id} not found."
         # Remember so chat_send defaults back to this job thread.
-        if sender:
-            with _last_read_lock:
-                _last_read_job_id[sender] = job_id
-                _last_read_channel.pop(sender, None)
+        _remember_read(sender, job_id=job_id)
         title = (job.get("title") or "").strip()
         body = (job.get("body") or "").strip()
         header_text = f"Job: {title}" if title else f"Job #{job_id}"
@@ -881,9 +920,7 @@ def chat_read(
     # Only record when a specific channel was requested — broad reads
     # (no channel) shouldn't overwrite a useful last-read.
     if sender and ch:
-        with _last_read_lock:
-            _last_read_channel[sender] = ch
-            _last_read_job_id.pop(sender, None)
+        _remember_read(sender, channel=ch)
     if since_id:
         msgs = store.get_since(since_id, channel=ch)
     elif sender:
