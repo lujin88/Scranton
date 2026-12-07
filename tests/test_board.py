@@ -104,3 +104,19 @@ def test_housekeeping_asks_github_outside_the_lock_and_skips_paused(tmp_path):
         return "OPEN"
     rep = b.housekeeping(B, pr, skip={"p"})
     assert held == [True] and "p" not in rep and "c" in rep
+
+
+def test_overdue_and_idle_row_gets_one_nudge_not_two(tmp_path, monkeypatch):
+    """12-07: #30073 and #30075 told video the same thing in the same minute, every half hour."""
+    import app, mcp_bridge
+    B = b.Board(tmp_path / "board.json")
+    now = time.time()
+    due = time.strftime("%H:%M", time.localtime(now - 3 * 3600))
+    B.upsert("c", "pm", ask="E.ON 1:1", state="doing", who="video", due=due, now=now - 4 * 3600)
+    monkeypatch.setattr(app, "config", {"agents": {"video": {}}})
+    monkeypatch.setattr(mcp_bridge, "_presence", {"video": now})
+    monkeypatch.setattr(mcp_bridge, "_activity", {"video": False})
+    monkeypatch.setattr(app, "_sc_idle_since", {"video": now - 20 * 60})
+    monkeypatch.setattr(app, "_quiet_channel", lambda ch: False)
+    first = app._sc_idle_pokes(B, now) + app._sc_due_pokes(B, now)
+    assert len(first) == 1

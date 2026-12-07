@@ -476,6 +476,7 @@ def _sc_idle_pokes(board, now: float) -> list[tuple[str, str, int | None, str]]:
                     continue
                 r["poked"] = now
                 r["pokes"] = int(r.get("pokes") or 0) + 1
+                r["due_poked"] = now        # 12-07: the due-time poke said the same thing in the same minute
                 mins = int((now - quiet) // 60)
                 out.append((ch, h, r.get("msg") if isinstance(r.get("msg"), int) else None,
                             f"@{h} Your asks 上「{str(r.get('ask', ''))[:50]}」还是在做，你已经停了 {mins} 分钟。"
@@ -516,6 +517,7 @@ def _sc_due_pokes(board, now: float) -> list[tuple[str, str, int | None, str]]:
                     continue
                 r["due_poked"] = now
                 r["due_pokes"] = int(r.get("due_pokes") or 0) + 1
+                r["poked"] = now            # one nudge per row per half hour, not two (#30073 + #30075)
                 out.append((ch, h, r.get("msg") if isinstance(r.get("msg"), int) else None,
                             f"@{h} 行 {r.get('id')}「{str(r.get('ask', ''))[:50]}」说好交 {r.get('due')}，已经过了 {int((now - t) // 60)} 分钟，"
                             f"你现在停着。现在接着做这一行，做完照常交；做不了就一句话说卡在哪。"))
