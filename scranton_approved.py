@@ -8,12 +8,19 @@ redone. Finished work lived only in each teammate's folder and in a chat message
 Now, when Lu approves a teammate's message, the files it carries (attachments, OUTBOX paths it names)
 are copied to data/approved/<date>-<row or message>/ and listed in data/approved/INDEX.md, newest first.
 Teammates look there before saying something is lost.
+
+Two yeses at once (Lu tapping through a backlog, or the startup backfill overlapping a live yes) used to
+interleave writes to index.json: last writer won, or the file was torn and the next boot treated the
+shelf as empty. The lock and atomic_write are why the list stays complete.
 """
 import json
 import re
 import shutil
+import threading
 import time
 from pathlib import Path
+
+from safe_io import atomic_write, quarantine
 
 # "可以，就这样" "就用这个" "定稿" "好，就这版" "A：可以" — a yes, not "可以吗" / "还不行" / "可以，但…"
 _YES = re.compile(r"(可以|就这样|就这个|用这个|就用|定稿|这版好|这个好|没问题|通过|满意|ok\b|OK\b|好的?[，,。!！ ]|^好$|保留这版)")
@@ -22,6 +29,11 @@ _ROW = re.compile(r"行\s?(\d{1,4})")
 _PATH = re.compile(r"((?:~|/Users/[^/\s]+)?[\w.@+-]*/?(?:[\w.@+-]+/)*OUTBOX/[^\s｜|，,；;）)\]]+?\.(?:mp4|webm|mov|gif|png|jpe?g|webp|svg|pdf|zip|html|riv|lottie|json))",
                    re.I)
 MAX_BYTES = 300 * 1024 * 1024
+# Same names chat_send refuses: a symlink in OUTBOX, or OUTBOX/../../../.ssh/…, must not land on the shelf.
+_SECRET = re.compile(
+    r"^\.env(\..*)?$|^(auth|token|tokens|secret|secrets|credentials?|passwords?|id_rsa|id_ed25519|"
+    r"api[-_]?keys?)(\.[a-z0-9]+)?$|[-_](token|secret|api[-_]?key|password)(\.[a-z0-9]+)?$|"
+    r"\.(pem|key|p12|pfx|keychain)$", re.I)
 
 
 def own_words(text: str) -> str:
@@ -57,8 +69,28 @@ def paths_in(text: str) -> list[str]:
     return out
 
 
+def _keepable(src: Path, home: Path, uploads: Path) -> Path | None:
+    """The file to copy: a regular file inside uploads, ~/.scranton, or a *-worktrees folder.
+    Symlinks, .., keys and anything outside those folders stay where they are."""
+    try:
+        if src.is_symlink() or not src.is_file() or ".." in src.parts:
+            return None
+        real = src.resolve()
+        if _SECRET.search(real.name) or any(part in (".ssh", ".gnupg", ".aws") for part in real.parts):
+            return None
+        allowed = [uploads.resolve(), (home / ".scranton").resolve()]
+        allowed += [p.resolve() for p in home.glob("*-worktrees")]
+        if not any(real == a or a in real.parents for a in allowed):
+            return None
+        return real
+    except OSError:
+        return None
+
+
 def resolve(p: str, sender: str, home: Path, uploads: Path) -> Path | None:
     """A path as a teammate wrote it ("video/OUTBOX/x.mp4", "OUTBOX/x.mp4", "~/…", "/Users/lu/…")."""
+    if ".." in Path(p).parts:
+        return None
     cands = []
     if p.startswith("/Users/"):
         cands.append(home / Path(*Path(p).parts[3:]))        # /Users/<name>/… on this Mac is ~/…
@@ -73,11 +105,9 @@ def resolve(p: str, sender: str, home: Path, uploads: Path) -> Path | None:
     if p.startswith("/uploads/"):
         cands.insert(0, uploads / p.split("/uploads/", 1)[1])
     for c in cands:
-        try:
-            if c.is_file():
-                return c
-        except OSError:
-            continue
+        got = _keepable(c, home, uploads)
+        if got:
+            return got
     return None
 
 
@@ -90,16 +120,27 @@ class Shelf:
         self.root, self.home, self.uploads = Path(root), Path(home), Path(uploads)
         self.root.mkdir(parents=True, exist_ok=True)
         self.idx = self.root / "index.json"
-        try:
-            self.items = json.loads(self.idx.read_text("utf-8"))
-        except (OSError, ValueError):
-            self.items = []
+        self._lock = threading.Lock()
+        self.items = []
+        if self.idx.exists():
+            try:
+                got = json.loads(self.idx.read_text("utf-8"))
+                if not isinstance(got, list):
+                    raise ValueError("index.json is not a list")
+                self.items = got
+            except (OSError, ValueError):
+                quarantine(self.idx)
+                self.items = []
 
     def has(self, approval_id: int) -> bool:
         return any(i.get("approval") == approval_id for i in self.items)
 
     def add(self, approval: dict, target: dict) -> dict | None:
         """Lu's yes (approval) to a teammate's message (target). Keeps the files the target carries."""
+        with self._lock:
+            return self._add(approval, target)
+
+    def _add(self, approval: dict, target: dict) -> dict | None:
         if self.has(approval["id"]):
             return None
         sender = str(target.get("sender") or "")
@@ -107,8 +148,9 @@ class Shelf:
         for a in target.get("attachments") or []:
             url = str(a.get("url") or "")
             if url.startswith("/uploads/"):
-                src = self.uploads / url.split("/uploads/", 1)[1]
-                if src.is_file():
+                rel = url.split("/uploads/", 1)[1]
+                src = _keepable(self.uploads / rel, self.home, self.uploads)
+                if src:
                     files.append((src, a.get("name") or src.name))
         for p in paths_in(target.get("text")):
             src = resolve(p, sender, self.home, self.uploads)
@@ -135,6 +177,9 @@ class Shelf:
             shutil.copy2(src, out)
             kept.append(str(out))
             total += size
+        if not kept:
+            dest.rmdir()
+            return None
         item = {
             "approval": approval["id"], "target": target["id"], "channel": target.get("channel") or "general",
             "row": int(row.group(1)) if row else None, "by": sender, "at": approval.get("timestamp"),
@@ -146,7 +191,7 @@ class Shelf:
         return item
 
     def _save(self):
-        self.idx.write_text(json.dumps(self.items, ensure_ascii=False, indent=1), "utf-8")
+        atomic_write(self.idx, json.dumps(self.items, ensure_ascii=False, indent=1), "utf-8")
         lines = ["# Lu 认可过的成品（新的在上）", "",
                  "Lu 说「可以」「就这样」「定稿」的东西，文件都复制在这里。说找不到、要重做之前，先在这页搜行号或关键词。", ""]
         for i in sorted(self.items, key=lambda x: x.get("at") or 0, reverse=True):
@@ -155,7 +200,7 @@ class Shelf:
             lines.append(f"- **{when}** #{i['channel']} · {row}{i['by']} · Lu：「{i['said']}」（#{i['approval']} 回 #{i['target']}）")
             lines.append(f"  - {i['what']}")
             lines += [f"  - `{f}`" for f in i["files"]]
-        (self.root / "INDEX.md").write_text("\n".join(lines) + "\n", "utf-8")
+        atomic_write(self.root / "INDEX.md", "\n".join(lines) + "\n", "utf-8")
 
     def search(self, q: str = "", limit: int = 30) -> list[dict]:
         q = str(q or "").strip().lower()

@@ -1611,16 +1611,19 @@ def _row_waits_on(r: dict, rid: int) -> bool:
 
 
 _sc_shelf_obj = None
+_sc_shelf_lock = threading.Lock()
 
 
 def _sc_shelf():
     """data/approved: what Lu said yes to, with its files (scranton_approved.py, Lu 12-07)."""
     global _sc_shelf_obj
     if _sc_shelf_obj is None:
-        import scranton_approved
-        data_dir = Path((config or {}).get("server", {}).get("data_dir", "./data"))
-        uploads = Path(((config or {}).get("images", {}) or {}).get("upload_dir", "./uploads"))
-        _sc_shelf_obj = scranton_approved.Shelf(data_dir / "approved", Path.home(), uploads)
+        with _sc_shelf_lock:
+            if _sc_shelf_obj is None:
+                import scranton_approved
+                data_dir = Path((config or {}).get("server", {}).get("data_dir", "./data"))
+                uploads = Path(((config or {}).get("images", {}) or {}).get("upload_dir", "./uploads"))
+                _sc_shelf_obj = scranton_approved.Shelf(data_dir / "approved", Path.home(), uploads)
     return _sc_shelf_obj
 
 
