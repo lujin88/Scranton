@@ -15,8 +15,12 @@ def test_what_counts_as_yes():
     for t in ("可以吗？", "还不行", "可以，但是左边再改一下", "不是这个", "为什么没动", "有点慢",
               "@pm D：定帧我不满意。它的弹跳感觉没有做出来", "> 项目经理: A 可以\n@pm 这个还不行",
               "@pm D：可以快一点", "@pm D：BMW 会有新的页面。你觉得小标题要去掉的话是可以去掉的",
-              "@visual2 C：我觉得主要内容还是要用白色的 highlight"):
+              "@visual2 C：我觉得主要内容还是要用白色的 highlight",
+              "不通过", "@qa 行 12：不通过", "@pm 还没通过", "@video 行 90：没通过，手是歪的",
+              "未通过", "走查不通过"):
         assert not ap.is_approval(t), t
+    assert ap.is_approval("通过")
+    assert ap.is_approval("@pm 视觉通过，就这样")
 
 
 def test_files_named_in_a_message_are_kept(tmp_path):
@@ -41,6 +45,21 @@ def test_files_named_in_a_message_are_kept(tmp_path):
     idx = (tmp_path / "approved" / "INDEX.md").read_text("utf-8")
     assert "行 90" in idx and "final-8s-v7.mp4" in idx and "可以，就这样" in idx
     assert ap.Shelf(tmp_path / "approved", home, up).search("90")[0]["target"] == 10   # kept on disk
+
+
+def test_a_fail_does_not_keep_the_file(tmp_path):
+    """QA's 不通过 / 没通过 contains 通过, which used to count as a yes and copy the draft."""
+    home = tmp_path / "h"
+    (home / ".scranton" / "OUTBOX").mkdir(parents=True)
+    (home / ".scranton" / "OUTBOX" / "a.png").write_bytes(b"png")
+    shelf = ap.Shelf(tmp_path / "ap", home, tmp_path / "up")
+    msgs = {1: {"id": 1, "sender": "visual", "channel": "c", "text": "图在 OUTBOX/a.png"},
+            2: {"id": 2, "sender": "Lu", "reply_to": 1, "text": "@visual 不通过，手是歪的", "timestamp": time.time()}}
+    assert ap.consider(shelf, msgs[2], msgs.get, "Lu", {"visual"}) is None
+    assert shelf.items == []
+    lu = {"id": 3, "sender": "Lu", "channel": "c", "text": "@visual 行 12：还没通过", "timestamp": time.time()}
+    chan = [msgs[1]]
+    assert ap.consider(shelf, lu, {1: msgs[1]}.get, "Lu", {"visual"}, recent=lambda ch: chan) is None
 
 
 def test_a_yes_to_the_pms_card_keeps_the_teammates_file(tmp_path):

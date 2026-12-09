@@ -17,7 +17,8 @@ from pathlib import Path
 
 # "可以，就这样" "就用这个" "定稿" "好，就这版" "A：可以" — a yes, not "可以吗" / "还不行" / "可以，但…"
 _YES = re.compile(r"(可以|就这样|就这个|用这个|就用|定稿|这版好|这个好|没问题|通过|满意|ok\b|OK\b|好的?[，,。!！ ]|^好$|保留这版)")
-_NO = re.compile(r"(不行|还不|不对|不是|不要|不满|不喜欢|不够|没有|没做|别|重做|再改|改一下|但是|但[，,]|不过|问题|吗[？?]?$|？|\?|为什么|太|有点)")
+# 通过 is a yes ("视觉通过", "走查通过"); 不通过 / 没通过 is QA's fail, not a yes.
+_NO = re.compile(r"(不行|还不|不对|不是|不要|不满|不喜欢|不够|没有|没做|不通过|没通过|未通过|别|重做|再改|改一下|但是|但[，,]|不过|问题|吗[？?]?$|？|\?|为什么|太|有点)")
 _ROW = re.compile(r"行\s?(\d{1,4})")
 _PATH = re.compile(r"((?:~|/Users/[^/\s]+)?[\w.@+-]*/?(?:[\w.@+-]+/)*OUTBOX/[^\s｜|，,；;）)\]]+?\.(?:mp4|webm|mov|gif|png|jpe?g|webp|svg|pdf|zip|html|riv|lottie|json))",
                    re.I)
@@ -31,7 +32,7 @@ def own_words(text: str) -> str:
 
 # A plain yes. "可以" alone is too loose ("可以快一点", "可以去掉"), so it only counts as the whole answer
 # or on a picked option ("A. 可以，往下走（推荐）").
-_STRONG = re.compile(r"(就这样|定稿|就用这|用这版|就这版|保留这版|这版可以|这版好|没问题|满意|通过)")
+_STRONG = re.compile(r"(就这样|定稿|就用这|用这版|就这版|保留这版|这版可以|这版好|没问题|满意|(?<![不没未])通过)")
 _PLAIN = re.compile(r"^(可以|好|好的|行|OK|ok|可以的|挺好|很好)[。！!～~]*$")
 _OPTION = re.compile(r"^\d?[A-Ca-c][：:.]\s*[A-Ca-c]?\.?\s*(可以|就用|用这|保留|就这样|按这|这个幅度可以|合)")
 
