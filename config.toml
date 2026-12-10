@@ -94,7 +94,8 @@ except_channels = ["lu-portfolio", "client-advisory-html", "client-advisory-slid
 # Low-priority channels go to the intern; anything not listed goes to `default`.
 [team.visual_brief]
 default = "visual2"
-low_priority = "visintern"
+# Lu, 12-10: pictures come from make_image (Nano Banana 3); the intern isn't needed for them
+low_priority = "visual2"
 channels = { "lu-portfolio" = "visual", "client-advisory-html" = "visual", "client-advisory-slid" = "visual", "eon-slide" = "visual" }
 
 [team.first_review]

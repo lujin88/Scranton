@@ -7,6 +7,7 @@ from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 import asyncio
 import scranton_apikeys as _sc_keys
+import scranton_image as _sc_image
 import scranton_ops as _scranton_ops
 import scranton_quota as _sc_quota
 import scranton_team as _sc_team
@@ -52,6 +53,24 @@ async def scranton_api_keys_set(request: Request):
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=400)
     return JSONResponse({"ok": True, "keys": _sc_keys.summary()})
+
+
+# ---------------------------------------------------------------- pictures: Nano Banana 3 (Lu, 12-10)
+@router.get("/api/scranton/image-gen")
+async def scranton_image_gen_get():
+    return JSONResponse(_sc_image.summary())
+
+
+@router.post("/api/scranton/image-gen")
+async def scranton_image_gen_set(request: Request):
+    body = await request.json()
+    if "key" in body:
+        err = _sc_image.set_key(str(body.get("key") or ""))
+        if err:
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+    if "daily_usd" in body:
+        _sc_image.save_settings(daily_usd=body.get("daily_usd"))
+    return JSONResponse({"ok": True, **_sc_image.summary()})
 
 
 def _sc_mark_fresh(name: str) -> None:
