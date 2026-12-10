@@ -135,6 +135,14 @@ class Shelf:
             shutil.copy2(src, out)
             kept.append(str(out))
             total += size
+        if not kept:
+            # Named a path (or an over-cap file) but nothing landed: do not record the yes, so a later
+            # candidate or a retry can still keep the real file. An empty dest would look approved.
+            try:
+                dest.rmdir()
+            except OSError:
+                shutil.rmtree(dest, ignore_errors=True)
+            return None
         item = {
             "approval": approval["id"], "target": target["id"], "channel": target.get("channel") or "general",
             "row": int(row.group(1)) if row else None, "by": sender, "at": approval.get("timestamp"),
@@ -181,20 +189,26 @@ def consider(shelf: Shelf, msg: dict, get_by_id, owner: str, team: set, recent=N
         for m in sorted(msgs, key=lambda x: int(x.get("id") or 0)):
             if int(m.get("id") or 0) > int(msg["id"]) and str(m.get("sender") or "").split("-")[0].lower() in who \
                     and f"#{msg['id']}" in str(m.get("text") or "") and (m.get("attachments") or paths_in(m.get("text"))):
-                return shelf.add(msg, m)
+                item = shelf.add(msg, m)
+                if item:
+                    return item
         for m in sorted(msgs, key=lambda x: -int(x.get("id") or 0)):
             if int(m.get("id") or 0) >= int(msg["id"]) or str(m.get("sender") or "").split("-")[0].lower() not in who:
                 continue
             if _ROW.search(str(m.get("text") or "")) and _ROW.search(str(m.get("text") or "")).group(1) == row.group(1) \
                     and (m.get("attachments") or paths_in(m.get("text"))):
-                return shelf.add(msg, m)
+                item = shelf.add(msg, m)
+                if item:
+                    return item
         return None
     target = get_by_id(msg["reply_to"])
     hops = 0
     while target and hops < 2:          # the message she answered, or the one it answers (a PM's card about it)
         who = str(target.get("sender") or "").split("-")[0].lower()
         if who in team and (target.get("attachments") or paths_in(target.get("text"))):
-            return shelf.add(msg, target)
+            item = shelf.add(msg, target)
+            if item:
+                return item
         target = get_by_id(target["reply_to"]) if isinstance(target.get("reply_to"), int) else None
         hops += 1
     return None

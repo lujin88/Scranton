@@ -63,3 +63,33 @@ def test_at_teammate_with_a_row_finds_its_delivery(tmp_path):
     lu = {"id": 8, "sender": "Lu", "channel": "c", "text": "@video 行 90：可以，就这样。", "timestamp": time.time()}
     item = ap.consider(shelf, lu, {m["id"]: m for m in chan}.get, "Lu", {"video", "pm"}, recent=lambda ch: chan)
     assert item and item["target"] == 6 and item["row"] == 90
+
+
+def test_named_path_that_is_not_on_disk_does_not_block_the_real_file(tmp_path):
+    """A later '行 90 OUTBOX/v8.mp4' while v8 is still exporting used to return None and skip v7,
+    so the shelf stayed empty and the approved cut was redone (the 12-07 E.ON case)."""
+    home = tmp_path / "h"
+    d = home / "X-worktrees" / "video" / "OUTBOX"
+    d.mkdir(parents=True)
+    (d / "v7.mp4").write_bytes(b"keep-me")
+    shelf = ap.Shelf(tmp_path / "ap", home, tmp_path / "up")
+    chan = [{"id": 5, "sender": "video", "channel": "c", "text": "行 90 定稿 OUTBOX/v7.mp4"},
+            {"id": 6, "sender": "video", "channel": "c", "text": "行 90 还在导出 OUTBOX/v8.mp4"}]
+    lu = {"id": 8, "sender": "Lu", "channel": "c", "text": "@video 行 90：可以，就这样。", "timestamp": time.time()}
+    item = ap.consider(shelf, lu, {m["id"]: m for m in chan}.get, "Lu", {"video"}, recent=lambda ch: chan)
+    assert item and item["target"] == 5
+    assert Path(item["files"][0]).read_bytes() == b"keep-me"
+
+
+def test_over_cap_file_is_not_recorded_as_an_empty_yes(tmp_path, monkeypatch):
+    home = tmp_path / "h"
+    d = home / "X-worktrees" / "video" / "OUTBOX"
+    d.mkdir(parents=True)
+    (d / "huge.mp4").write_bytes(b"x" * 100)
+    monkeypatch.setattr(ap, "MAX_BYTES", 10)
+    shelf = ap.Shelf(tmp_path / "ap", home, tmp_path / "up")
+    target = {"id": 1, "sender": "video", "channel": "c", "text": "行 90 OUTBOX/huge.mp4"}
+    yes = {"id": 2, "sender": "Lu", "reply_to": 1, "text": "可以，就这样", "timestamp": time.time()}
+    assert ap.consider(shelf, yes, {1: target}.get, "Lu", {"video"}) is None
+    assert shelf.items == []
+    assert list((tmp_path / "ap").glob("*-row90*")) == []
