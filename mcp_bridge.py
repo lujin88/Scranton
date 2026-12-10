@@ -1806,6 +1806,35 @@ def chat_lessons(sender: str, action: str = "list", channel: str = "", lessons: 
     return "Error: action must be list or propose."
 
 
+async def make_image(sender: str, prompt: str, from_images: str = "", size: str = "1K", aspect: str = "",
+                     background: str = "auto", name: str = "", ctx: Context | None = None) -> str:
+    """Make or change a picture with Google's Nano Banana 3 (pay per picture, from Lu's key; Lu, 12-10).
+    For the picture makers. This is the tool for pictures: no Python/PIL drawing passed off as a made picture.
+
+    prompt:      what to draw, or what to change. To change one thing, say what stays exactly as it is.
+    from_images: pictures to start from or match, absolute paths one per line (up to 14): the picture
+                 to edit first, then references. Lu's uploads are under ~/Scranton/uploads/.
+    size:        1K (default), 2K, 4K or 8K. Pick by how big it is shown; bigger costs more
+                 (1K $0.034, 2K $0.050, 4K $0.113, 8K $0.340).
+    aspect:      e.g. 16:9, 4:5, 1:1 (empty = like the first picture, or square).
+    background:  auto, opaque or transparent (transparent PNG for cut-outs and layers).
+    name:        a short file name, e.g. "row90-hero-v3".
+    Returns the PNG's path: send it with chat_send(image_path=...). There is a daily limit; when a call
+    says it's reached, stop and tell @pm once instead of trying something else."""
+    sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
+    if err:
+        return err
+    import anyio
+    import scranton_image
+    inputs = [p for p in str(from_images or "").splitlines() if p.strip()]
+    r = await anyio.to_thread.run_sync(lambda: scranton_image.make(sender, prompt, inputs, size, aspect, background, name))
+    if not r.get("ok"):
+        return "Error: " + str(r.get("error") or "no picture")
+    return json.dumps({"path": r["path"], "cost_usd": r["usd"], "today_usd": r["today_usd"], "left_today_usd": r["left_usd"],
+                       "google_said": r.get("note", ""),
+                       "next": "Look at it before sending. Send it with chat_send(image_path=<path>)."}, ensure_ascii=False)
+
+
 def _last_channel_of(sender: str) -> str:
     with _last_read_lock:
         return str(_last_read_channel.get(sender) or "")
@@ -1814,6 +1843,7 @@ def _last_channel_of(sender: str) -> str:
 _ALL_TOOLS = [
     chat_send, chat_read, chat_resync, chat_join, chat_who, chat_rules, chat_decision,
     chat_channels, chat_set_hat, chat_claim, chat_summary, chat_propose_job, chat_handoff, chat_board, chat_said, chat_lessons, chat_team,
+    make_image,
 ]
 
 

@@ -105,8 +105,8 @@
         }
         if (section === 'connections') {
             body.innerHTML = '<div class="sc-st-loading">Checking sign-ins…</div>';
-            const [list, keys] = await Promise.all([api('/api/scranton/connections'), api('/api/scranton/api-keys')]);
-            body.innerHTML = connectionsView(list) + backupKeysView(keys);
+            const [list, keys, pics] = await Promise.all([api('/api/scranton/connections'), api('/api/scranton/api-keys'), api('/api/scranton/image-gen')]);
+            body.innerHTML = connectionsView(list) + picturesView(pics) + backupKeysView(keys);
         }
         if (section === 'updates') body.innerHTML = updatesView();
         if (section === 'appearance') body.innerHTML = appearanceView();
@@ -475,6 +475,28 @@
 
     // Backup API keys (Lu, 11-10): only used while a teammate's plan is out. Same grid, logos and
     // button column as the app rows above, so the buttons line up (Lu, 11-10 23:54).
+    // Lu, 12-10: pictures through Nano Banana 3 with her own Google key, pay per picture.
+    function picturesView(r) {
+        r = r || {};
+        const money = (n) => '$' + Number(n || 0).toFixed(2);
+        return `<h3 class="sc-st-h3">Pictures</h3>
+            <p class="sc-st-note">The designers make and change pictures with Google's Nano Banana 3, paid per picture from your key (about $0.03 at 1K, $0.11 at 4K).
+            Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">AI Studio</a>, paste it here; it stays on this Mac.</p>
+            <div class="sc-conn sc-bkeys"><div class="sc-conn-r sc-key-row">
+                <span class="sc-conn-logo" style="background:#ffffff;color:#4c8df6">${icon('image', 22)}</span>
+                <span class="sc-conn-txt"><b>Google (Nano Banana 3)</b><small>${r.set ? `Saved · ends in ${esc(r.last4)}` : 'No key'}</small></span>
+                ${r.set ? '<span class="sc-key-gap"></span>'
+                    : '<input type="password" class="sc-key-in" id="sc-pic-key" placeholder="AIza…" autocomplete="off" spellcheck="false" aria-label="Google API key">'}
+                ${r.set ? '<button type="button" class="sc-btn" data-a="pic-key-del">Remove</button>'
+                    : '<button type="button" class="sc-btn primary" data-a="pic-key-save">Save</button>'}
+            </div></div>
+            <div class="sc-quiet"><label class="sc-field sc-time"><span>Limit per day (USD)</span>
+                <input type="number" id="sc-pic-cap" min="0" max="100" step="0.5" value="${esc(String(r.daily_usd ?? 2))}"></label>
+                <button type="button" class="sc-btn" data-a="pic-cap-save">Save</button>
+                <span class="sc-st-saved" id="sc-pic-saved">Today: ${Number(r.today_images || 0)} pictures, ${money(r.today_usd)}</span></div>
+            <p class="sc-st-note" id="sc-pic-note" role="status"></p>`;
+    }
+
     function backupKeysView(r) {
         const k = (r && r.keys) || {};
         const logo = { claude: ['claude', '#d97757', '#fff', 26], codex: ['openai', '#ffffff', '#000', 26] };
@@ -531,6 +553,14 @@
         if (a === 'sc-del') { t.closest('.sc-sc-item')?.remove(); saveShortcuts(true); return; }
         if (a === 'import') { importHistory(); return; }
         if (a === 'back-to-plan' && agentOpen) { await api(`/api/scranton/teammate/${encodeURIComponent(agentOpen)}`, { action: 'plan' }); render(); return; }
+        if (a === 'pic-key-save' || a === 'pic-key-del' || a === 'pic-cap-save') {
+            const body = a === 'pic-cap-save' ? { daily_usd: Number((root.querySelector('#sc-pic-cap') || {}).value) }
+                : { key: a === 'pic-key-save' ? ((root.querySelector('#sc-pic-key') || {}).value || '') : '' };
+            const r = await api('/api/scranton/image-gen', body);
+            if (r && r.error) { const n = root.querySelector('#sc-pic-note'); if (n) n.textContent = r.error; return; }
+            render();
+            return;
+        }
         if (t.id === 'sc-key-on') {
             await api('/api/scranton/api-keys', { enabled: t.checked });
             render();

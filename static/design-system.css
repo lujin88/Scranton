@@ -367,6 +367,7 @@ body.sc-welcome-open #sc-empty-room { display: none; }
 .sc-lib-r .sc-btn.sm { display: inline-flex; align-items: center; gap: 4px; }
 /* quiet hours row */
 .sc-quiet { display: flex; align-items: flex-end; gap: var(--ds-4); flex-wrap: wrap; }
+.sc-bkeys + .sc-quiet { margin-top: var(--ds-4); }
 .sc-switch-row { display: inline-flex; align-items: center; gap: 10px; height: 36px; cursor: pointer; color: var(--ds-text); font-size: var(--ds-fs-md); }
 .sc-switch-row input { position: absolute; opacity: 0; pointer-events: none; }
 .sc-switch-row .sc-switch { width: 34px; height: 20px; border-radius: var(--ds-r-pill); background: var(--tone-3a); position: relative; transition: background .15s; }
