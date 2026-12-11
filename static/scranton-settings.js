@@ -479,21 +479,26 @@
     function picturesView(r) {
         r = r || {};
         const money = (n) => '$' + Number(n || 0).toFixed(2);
+        // Lu, 12-11: one card, same row pattern and the same Save button as the key rows below.
         return `<h3 class="sc-st-h3">Pictures</h3>
-            <p class="sc-st-note">The designers make and change pictures with Google's Nano Banana 3, paid per picture from your key (about $0.03 at 1K, $0.11 at 4K).
-            Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">AI Studio</a>, paste it here; it stays on this Mac.</p>
-            <div class="sc-conn sc-bkeys"><div class="sc-conn-r sc-key-row">
-                <span class="sc-conn-logo" style="background:#ffffff;color:#4c8df6">${icon('image', 22)}</span>
-                <span class="sc-conn-txt"><b>Google (Nano Banana 3)</b><small>${r.set ? `Saved · ends in ${esc(r.last4)}` : 'No key'}</small></span>
-                ${r.set ? '<span class="sc-key-gap"></span>'
-                    : '<input type="password" class="sc-key-in" id="sc-pic-key" placeholder="AIza…" autocomplete="off" spellcheck="false" aria-label="Google API key">'}
-                ${r.set ? '<button type="button" class="sc-btn" data-a="pic-key-del">Remove</button>'
-                    : '<button type="button" class="sc-btn primary" data-a="pic-key-save">Save</button>'}
-            </div></div>
-            <div class="sc-quiet"><label class="sc-field sc-time"><span>Limit per day (USD)</span>
-                <input type="number" id="sc-pic-cap" min="0" max="100" step="0.5" value="${esc(String(r.daily_usd ?? 2))}"></label>
-                <button type="button" class="sc-btn" data-a="pic-cap-save">Save</button>
-                <span class="sc-st-saved" id="sc-pic-saved">Today: ${Number(r.today_images || 0)} pictures, ${money(r.today_usd)}</span></div>
+            <p class="sc-st-note">The designers make and edit pictures with Google's Nano Banana 3, paid per picture: about $0.03 at 1K, $0.11 at 4K.
+            The key comes from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">AI Studio</a> and stays on this Mac.</p>
+            <div class="sc-conn sc-bkeys">
+                <div class="sc-conn-r sc-key-row">
+                    <span class="sc-conn-logo" style="background:#ffffff;color:#4c8df6">${icon('gemini', 24)}</span>
+                    <span class="sc-conn-txt"><b>Nano Banana 3</b><small>${r.set ? `Key saved · ends in ${esc(r.last4)}` : 'No key yet'}</small></span>
+                    ${r.set ? '<span class="sc-key-gap"></span>'
+                        : '<input type="password" class="sc-key-in" id="sc-pic-key" placeholder="Paste key" autocomplete="off" spellcheck="false" aria-label="Google API key">'}
+                    ${r.set ? '<button type="button" class="sc-btn" data-a="pic-key-del">Remove</button>'
+                        : '<button type="button" class="sc-btn primary" data-a="pic-key-save">Save</button>'}
+                </div>
+                <div class="sc-conn-r sc-key-row">
+                    <span class="sc-conn-logo sc-logo-gap" aria-hidden="true"></span>
+                    <span class="sc-conn-txt"><b>Limit per day</b><small id="sc-pic-saved">Today: ${Number(r.today_images || 0)} pictures · ${money(r.today_usd)}</small></span>
+                    <input type="number" class="sc-key-in" id="sc-pic-cap" min="0" max="100" step="0.5" value="${esc(String(r.daily_usd ?? 2))}" aria-label="Limit per day in US dollars">
+                    <button type="button" class="sc-btn primary" data-a="pic-cap-save">Save</button>
+                </div>
+            </div>
             <p class="sc-st-note" id="sc-pic-note" role="status"></p>`;
     }
 
@@ -515,12 +520,12 @@
         const lim = (id, name) => (k[id] && k[id].limits_url) ? `<a href="${esc(k[id].limits_url)}" target="_blank" rel="noopener">${name}</a>` : name;
         const on = Object.entries((r && r.on_api) || {});
         const on1 = !!(r && r.enabled);
-        return `<h3 class="sc-st-h3">Backup API keys</h3>
+        return `<details class="sc-st-fold"${on.length ? ' open' : ''}><summary class="sc-st-h3">Backup API keys <small>${on1 ? 'on' : 'off'} · when a Claude or ChatGPT plan runs out</small></summary>
             <div class="sc-st-row"><label class="sc-switch-row"><input type="checkbox" id="sc-key-on"${on1 ? ' checked' : ''}><span class="sc-switch"></span><span>${on1 ? 'On: use a key when a plan runs out' : 'Off: keys are kept, nobody uses them'}</span></label></div>
             <p class="sc-st-note">When it's on, a key is only used when a teammate's Claude or ChatGPT plan runs out: it carries on with the key (pay per use) and goes back to the plan after about 5 hours.
             Scranton can't cap what the API charges, so set a monthly limit at ${lim('claude', 'Anthropic')} and ${lim('codex', 'OpenAI')}: then a teammate stuck in a loop at night can't run up a big bill.</p>
             <div class="sc-conn sc-bkeys">${row('claude', 'Claude (Anthropic)', 'sk-ant-…')}${row('codex', 'ChatGPT (OpenAI)', 'sk-…')}</div>
-            <p class="sc-st-note" id="sc-key-note" role="status">${on.length ? `On the API now: ${on.map(([n]) => esc(label(n))).join(', ')}` : ''}</p>`;
+            <p class="sc-st-note" id="sc-key-note" role="status">${on.length ? `On the API now: ${on.map(([n]) => esc(label(n))).join(', ')}` : ''}</p></details>`;
     }
 
     // ---------------------------------------------------------------- Updates
