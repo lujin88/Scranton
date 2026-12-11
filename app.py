@@ -3266,6 +3266,27 @@ def _row_moved(channel: str) -> dict[int, float]:
     return out
 
 
+_WAITS_LU_RX = _re.compile(r"等\s*(?:Lu|你)|Lu\s*(?:填|点|合|看|选|回)|需要\s*Lu|给\s*Lu\s*看")
+
+
+def _lu_answered(channel: str) -> dict[int, tuple[float, int]]:
+    """Lu's latest word on each row in this channel: a message naming it ("@visual 行 8：…") or a
+    reply to the row's question. 12-11: rows she had already answered stayed on her list for days."""
+    owner = str(room_settings.get("username") or "Lu").lower()
+    with store._lock:
+        msgs = [m for m in store._messages[-6000:] if m.get("channel") == channel and str(m.get("sender") or "").lower() == owner]
+    out: dict[int, tuple[float, int]] = {}
+    for m in msgs[-800:]:
+        ts, mid = float(m.get("timestamp") or 0), int(m.get("id") or 0)
+        ids = set(_row_ids(str(m.get("text") or "")))
+        if m.get("reply_to") is not None:
+            ids.add(-int(m["reply_to"]))      # answered the message itself: matched to row.msg below
+        for i in ids:
+            if ts >= out.get(i, (0.0, 0))[0]:
+                out[i] = (ts, mid)
+    return out
+
+
 @app.get("/api/scranton/attention")
 async def scranton_attention():
     """Board rows that wait for Lu or are stuck, from every project that is not paused (Activity)."""
@@ -3277,6 +3298,7 @@ async def scranton_attention():
             if ch in paused:
                 continue
             moved = _row_moved(ch)
+            answered = _lu_answered(ch)
             for r in mcp_bridge.board_view(ch):
                 # no change for 4 hours while it says someone is on it: that is stuck too, said or not
                 last = max(float(r.get("at") or 0), moved.get(int(r.get("id") or 0), 0.0))
@@ -3285,6 +3307,19 @@ async def scranton_attention():
                     r = dict(r, state="waiting_lu", note=f"你说这件自己做 · {r.get('note', '')}".strip(" ·"))
                 elif r.get("state") in ("doing", "in_pr", "waiting_qa") and quiet:
                     r = dict(r, state="stalled", note=f"{scranton_board.STATE_ZH.get(r.get('state'), '')} · {r.get('note', '')}".strip(" ·"))
+                # Whose move it is (12-11: "明明需要我 review，它却放在别的地方"; "我已经给了 feedback，它却一直在"):
+                # a stuck row whose note says it waits for her is hers; a row she answered after its
+                # latest question (or its latest "waits for Lu" note) is the team's again.
+                state = r.get("state")
+                waits_lu = state == "waiting_lu" or (state in ("blocked", "stalled") and bool(_WAITS_LU_RX.search(str(r.get("note") or ""))))
+                if waits_lu:
+                    q = store.get_by_id(int(r.get("msg") or 0)) if r.get("msg") else None
+                    hers_since = max(float((q or {}).get("timestamp") or 0),
+                                     float(r.get("updated") or r.get("at") or 0) if state != "waiting_lu" else 0.0)
+                    ans = max(answered.get(int(r.get("id") or 0), (0.0, 0)), answered.get(-int(r.get("msg") or 0), (0.0, 0)))
+                    if ans[0] and ans[0] >= hers_since:
+                        continue          # she has answered; nothing new has been put to her since
+                    r = dict(r, state="waiting_lu")
                 if r.get("state") in ("waiting_lu", "blocked", "stalled"):
                     out.append({"channel": ch, "id": r.get("id"), "state": r.get("state"),
                                 "ask": r.get("ask", ""), "who": r.get("who", ""), "note": r.get("note", ""),
