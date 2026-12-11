@@ -367,7 +367,6 @@ body.sc-welcome-open #sc-empty-room { display: none; }
 .sc-lib-r .sc-btn.sm { display: inline-flex; align-items: center; gap: 4px; }
 /* quiet hours row */
 .sc-quiet { display: flex; align-items: flex-end; gap: var(--ds-4); flex-wrap: wrap; }
-.sc-bkeys + .sc-quiet { margin-top: var(--ds-4); }
 .sc-switch-row { display: inline-flex; align-items: center; gap: 10px; height: 36px; cursor: pointer; color: var(--ds-text); font-size: var(--ds-fs-md); }
 .sc-switch-row input { position: absolute; opacity: 0; pointer-events: none; }
 .sc-switch-row .sc-switch { width: 34px; height: 20px; border-radius: var(--ds-r-pill); background: var(--tone-3a); position: relative; transition: background .15s; }
@@ -1630,7 +1629,15 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 
 /* Backup API keys (Connections) and the "on the API" notice (agent page) */
 .sc-st-h3 { font-size: var(--ds-fs-lg); font-weight: 600; margin: 28px 0 6px; color: var(--ds-text); }
-.sc-bkeys { margin-top: 10px; }   /* rows are .sc-conn-r: same grid as the app rows above */
+.sc-bkeys { margin-top: 10px; }
+.sc-bkeys .sc-key-row + .sc-key-row { border-top: 1px solid var(--ds-line-strong); }
+.sc-logo-gap { visibility: hidden; }
+.sc-st-fold { margin-top: var(--ds-6); }
+.sc-st-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: var(--ds-2); }
+.sc-st-fold > summary::-webkit-details-marker { display: none; }
+.sc-st-fold > summary::before { content: "›"; display: inline-block; width: 1em; transition: transform 120ms ease; }
+.sc-st-fold[open] > summary::before { transform: rotate(90deg); }
+.sc-st-fold > summary small { font-size: var(--ds-fs-sm); font-weight: 400; color: var(--ds-text-2, var(--text-dim)); }   /* rows are .sc-conn-r: same grid as the app rows above */
 .sc-key-row .sc-key-in { width: 100%; height: 32px; padding: 0 10px; border-radius: var(--ds-r-control); border: 1px solid var(--ds-line-strong); background: var(--ds-field, transparent); color: var(--ds-text); font: 13px ui-monospace, Menlo, monospace; }
 .sc-st-note a { color: var(--ds-accent); text-decoration: none; }
 .sc-st-note a:hover { text-decoration: underline; }
