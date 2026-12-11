@@ -163,7 +163,13 @@ def _post(url: str, key: str, body: dict) -> tuple[int, dict, str]:
                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            return r.status, json.loads(r.read().decode("utf-8") or "{}"), ""
+            raw = r.read()
+            try:
+                return r.status, json.loads(raw.decode("utf-8") or "{}"), ""
+            except (UnicodeDecodeError, ValueError) as e:
+                # A dropped 4K/8K body is truncated JSON. Do not raise: make() has already
+                # reserved today's spend and would otherwise keep the charge with no picture.
+                return 0, {}, f"Google's reply was not JSON ({e})"
     except urllib.error.HTTPError as e:
         raw = e.read().decode("utf-8", "replace")
         try:
@@ -177,6 +183,43 @@ def _post(url: str, key: str, body: dict) -> tuple[int, dict, str]:
 
 def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "-", s or "").strip("-")[:40] or "image"
+
+
+def _refund(day: str, who: str, size: str, cost: float, error: str) -> None:
+    with _lock:
+        _record({"ts": time.time(), "day": day, "who": who, "size": size, "usd": -cost, "ok": False,
+                 "error": (error or "no picture")[:200]})
+
+
+def _picture_from(data: dict) -> tuple[bytes | None, str, list[str]]:
+    """Last non-thought image in the first candidate. Thought sketches come first when present;
+    taking the first inlineData would save the sketch and throw away the finished picture."""
+    png, mime, said = None, "image/png", []
+    for cand in (data.get("candidates") or [])[:1]:
+        if not isinstance(cand, dict):
+            continue
+        for part in ((cand.get("content") or {}).get("parts") or []):
+            if not isinstance(part, dict) or part.get("thought") is True:
+                continue
+            inl = part.get("inlineData") or part.get("inline_data")
+            if isinstance(inl, dict) and inl.get("data"):
+                try:
+                    png = base64.b64decode(inl["data"], validate=True)
+                except (ValueError, TypeError):
+                    continue
+                mime = str(inl.get("mimeType") or inl.get("mime_type") or "image/png")
+            elif part.get("text"):
+                said.append(str(part["text"]).strip())
+    return png, mime, said
+
+
+def _ext(mime: str) -> str:
+    m = (mime or "").lower()
+    if m in ("image/jpeg", "image/jpg"):
+        return ".jpg"
+    if m == "image/webp":
+        return ".webp"
+    return ".png"
 
 
 def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K", aspect: str = "",
@@ -213,14 +256,17 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
             return {"ok": False, "error": err}
         parts.append(part)
     cost = PRICE[size]
+    # One calendar day for reserve, refund, and the success row. Calling _day() again after
+    # a slow Google reply that crossed midnight would refund tomorrow and leave today charged.
+    day = _day(time.time())
     with _lock:
-        today = spent()
+        today = spent(day)
         if today + cost > s["daily_usd"] + 1e-9:
             return {"ok": False, "error": f"Today's picture limit is ${s['daily_usd']:.2f} and ${today:.2f} is used: "
                                           "this one would go over. Stop making pictures today and tell @pm in one line; "
                                           "Lu can raise the limit in Settings → Connections."}
         # counted before the call, so a second teammate can't start one that only fits if this one fails
-        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": cost, "ok": None})
+        _record({"ts": time.time(), "day": day, "who": who, "size": size, "usd": cost, "ok": None})
     img_cfg = {"imageSize": size}
     if aspect:
         img_cfg["aspectRatio"] = aspect
@@ -229,44 +275,43 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
     body = {"contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": img_cfg}}
     url = API.format(model=MODEL)
-    code, data, err = _post(url, key, body)
-    if code == 400 and "imageConfig" in err:
-        # Google's newer docs write the same settings as responseFormat.image
-        body["generationConfig"].pop("imageConfig", None)
-        body["generationConfig"]["responseFormat"] = {"image": img_cfg}
+    settled = False
+    try:
         code, data, err = _post(url, key, body)
-    png, said = None, []
-    for cand in (data.get("candidates") or [])[:1]:
-        for part in ((cand.get("content") or {}).get("parts") or []):
-            inl = part.get("inlineData") or part.get("inline_data")
-            if inl and inl.get("data") and png is None:
-                png = base64.b64decode(inl["data"])
-            elif part.get("text"):
-                said.append(part["text"].strip())
-    if code != 200 or png is None:
-        with _lock:   # nothing made: Google doesn't charge for an error, so take the reservation back
-            _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": -cost, "ok": False,
-                     "error": (err or "no picture")[:200]})
-        if code in (401, 403):
-            return {"ok": False, "error": f"Google refused the key ({code}). Tell @pm once: Lu checks the key in AI Studio. Don't retry."}
-        if code == 429:
-            return {"ok": False, "error": "Google says too many pictures right now (429). Stop and tell @pm once; don't retry in a loop."}
-        if code == 0:
-            return {"ok": False, "error": err}
-        why = err or ("Google sent no picture back" + (f": {' '.join(said)[:300]}" if said else ""))
-        return {"ok": False, "error": f"No picture ({code}): {why}"}
-    day = time.strftime("%Y-%m-%d")
-    out_dir = OUT_DIR / day
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}.png"
-    i = 1
-    while out.exists():
-        out = out_dir / f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}-{i}.png"
-        i += 1
-    out.write_bytes(png)
-    with _lock:
-        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": 0, "ok": True,
-                 "path": str(out), "inputs": len(paths)})
-        today = spent()
-    return {"ok": True, "path": str(out), "usd": cost, "today_usd": today,
-            "left_usd": round(max(0.0, s["daily_usd"] - today), 4), "note": " ".join(said)[:300]}
+        if code == 400 and "imageConfig" in err:
+            # Google's newer docs write the same settings as responseFormat.image
+            body["generationConfig"].pop("imageConfig", None)
+            body["generationConfig"]["responseFormat"] = {"image": img_cfg}
+            code, data, err = _post(url, key, body)
+        png, mime, said = _picture_from(data)
+        if code != 200 or png is None:
+            _refund(day, who, size, cost, err or "no picture")
+            settled = True
+            if code in (401, 403):
+                return {"ok": False, "error": f"Google refused the key ({code}). Tell @pm once: Lu checks the key in AI Studio. Don't retry."}
+            if code == 429:
+                return {"ok": False, "error": "Google says too many pictures right now (429). Stop and tell @pm once; don't retry in a loop."}
+            if code == 0:
+                return {"ok": False, "error": err}
+            why = err or ("Google sent no picture back" + (f": {' '.join(said)[:300]}" if said else ""))
+            return {"ok": False, "error": f"No picture ({code}): {why}"}
+        out_dir = OUT_DIR / day
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%H%M%S")
+        out = out_dir / f"{_safe_name(name)}-{who}-{stamp}{_ext(mime)}"
+        i = 1
+        while out.exists():
+            out = out_dir / f"{_safe_name(name)}-{who}-{stamp}-{i}{_ext(mime)}"
+            i += 1
+        out.write_bytes(png)
+        with _lock:
+            _record({"ts": time.time(), "day": day, "who": who, "size": size, "usd": 0, "ok": True,
+                     "path": str(out), "inputs": len(paths)})
+            today = spent(day)
+        settled = True
+        return {"ok": True, "path": str(out), "usd": cost, "today_usd": today,
+                "left_usd": round(max(0.0, s["daily_usd"] - today), 4), "note": " ".join(said)[:300]}
+    except Exception as e:
+        if not settled:
+            _refund(day, who, size, cost, str(e))
+        return {"ok": False, "error": f"No picture: {e}"}

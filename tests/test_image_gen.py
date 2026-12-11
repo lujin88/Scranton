@@ -121,3 +121,64 @@ def test_only_picture_makers_and_checks_inputs(here, monkeypatch):
 
 def test_no_key_says_who_adds_it(here):
     assert "Settings" in im.make("visual", "a")["error"]
+
+
+def test_truncated_google_body_refunds(here, monkeypatch):
+    """A dropped 4K/8K body is truncated JSON. Raising from json.loads used to keep the reservation."""
+    im.set_key(KEY)
+
+    def urlopen(req, timeout=0):
+        return _Resp(b'{"candidates":[{"content":{"parts":[{"inlineData":{"data":"')
+
+    monkeypatch.setattr(im.urllib.request, "urlopen", urlopen)
+    r = im.make("visual", "a")
+    assert not r["ok"] and "not JSON" in r["error"]
+    assert im.spent() == 0
+
+
+def test_skips_thought_sketch_keeps_finished_picture(here, monkeypatch):
+    im.set_key(KEY)
+    sketch = base64.b64encode(b"SKETCH").decode()
+    _fake(monkeypatch, [(200, {"candidates": [{"content": {"parts": [
+        {"thought": True, "inlineData": {"mimeType": "image/png", "data": sketch}},
+        {"text": "done"},
+        {"inlineData": {"mimeType": "image/png", "data": PNG}},
+    ]}}]})])
+    r = im.make("visual", "a")
+    assert r["ok"]
+    body = open(r["path"], "rb").read()
+    assert body.startswith(b"\x89PNG") and b"SKETCH" not in body
+    assert r["path"].endswith(".png")
+
+
+def test_jpeg_uses_jpg_extension(here, monkeypatch):
+    im.set_key(KEY)
+    jpg = base64.b64encode(b"\xff\xd8\xfffake").decode()
+    _fake(monkeypatch, [(200, {"candidates": [{"content": {"parts": [
+        {"inlineData": {"mimeType": "image/jpeg", "data": jpg}},
+    ]}}]})])
+    r = im.make("visual", "a", name="cover")
+    assert r["ok"] and r["path"].endswith(".jpg")
+    assert open(r["path"], "rb").read().startswith(b"\xff\xd8\xff")
+
+
+def test_refund_uses_reservation_day_across_midnight(here, monkeypatch):
+    im.set_key(KEY)
+    days = iter(["2026-12-10", "2026-12-11", "2026-12-11", "2026-12-11"])
+    monkeypatch.setattr(im, "_day", lambda *_a, **_k: next(days, "2026-12-11"))
+    _fake(monkeypatch, [(500, {"error": {"message": "boom"}})])
+    r = im.make("visual", "a")
+    assert not r["ok"]
+    rows = [json.loads(line) for line in im.LEDGER.read_text().splitlines() if line.strip()]
+    assert [row["day"] for row in rows] == ["2026-12-10", "2026-12-10"]
+    assert im.spent("2026-12-10") == 0
+    assert im.spent("2026-12-11") == 0
+
+
+def test_unexpected_error_after_reserve_refunds(here, monkeypatch):
+    im.set_key(KEY)
+    _fake(monkeypatch, [OK])
+    monkeypatch.setattr(im, "_picture_from", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("disk")))
+    r = im.make("visual", "a")
+    assert not r["ok"] and "disk" in r["error"]
+    assert im.spent() == 0
