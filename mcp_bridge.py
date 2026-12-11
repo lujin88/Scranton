@@ -1809,7 +1809,10 @@ def chat_lessons(sender: str, action: str = "list", channel: str = "", lessons: 
 async def make_image(sender: str, prompt: str, from_images: str = "", size: str = "1K", aspect: str = "",
                      background: str = "auto", name: str = "", ctx: Context | None = None) -> str:
     """Make or change a picture with Google's Nano Banana 3 (pay per picture, from Lu's key; Lu, 12-10).
-    For the picture makers. This is the tool for pictures: no Python/PIL drawing passed off as a made picture.
+    For the picture makers. Paid per picture: drafts and directions come from your own app's picture
+    tool first (free in the plan); use this for the chosen direction, exact text, transparency or layers,
+    an exact size, a one-spot edit of an approved version, or a real screenshot placed in a scene.
+    No Python/PIL drawing passed off as a made picture.
 
     prompt:      what to draw, or what to change. To change one thing, say what stays exactly as it is.
     from_images: pictures to start from or match, absolute paths one per line (up to 14): the picture
