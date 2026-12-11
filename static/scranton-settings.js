@@ -486,7 +486,7 @@
                 <span class="sc-conn-logo" style="background:#ffffff;color:#4c8df6">${icon('image', 22)}</span>
                 <span class="sc-conn-txt"><b>Google (Nano Banana 3)</b><small>${r.set ? `Saved · ends in ${esc(r.last4)}` : 'No key'}</small></span>
                 ${r.set ? '<span class="sc-key-gap"></span>'
-                    : '<input type="password" class="sc-key-in" id="sc-pic-key" placeholder="Paste key" autocomplete="off" spellcheck="false" aria-label="Google API key">'}
+                    : '<input type="password" class="sc-key-in" id="sc-pic-key" placeholder="AIza…" autocomplete="off" spellcheck="false" aria-label="Google API key">'}
                 ${r.set ? '<button type="button" class="sc-btn" data-a="pic-key-del">Remove</button>'
                     : '<button type="button" class="sc-btn primary" data-a="pic-key-save">Save</button>'}
             </div></div>
