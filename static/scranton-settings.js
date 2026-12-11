@@ -522,8 +522,7 @@
         const on1 = !!(r && r.enabled);
         return `<details class="sc-st-fold"${on.length ? ' open' : ''}><summary class="sc-st-h3">Backup API keys <small>${on1 ? 'on' : 'off'} · when a Claude or ChatGPT plan runs out</small></summary>
             <div class="sc-st-row"><label class="sc-switch-row"><input type="checkbox" id="sc-key-on"${on1 ? ' checked' : ''}><span class="sc-switch"></span><span>${on1 ? 'On: use a key when a plan runs out' : 'Off: keys are kept, nobody uses them'}</span></label></div>
-            <p class="sc-st-note">When it's on, a key is only used when a teammate's Claude or ChatGPT plan runs out: it carries on with the key (pay per use) and goes back to the plan after about 5 hours.
-            Scranton can't cap what the API charges, so set a monthly limit at ${lim('claude', 'Anthropic')} and ${lim('codex', 'OpenAI')}: then a teammate stuck in a loop at night can't run up a big bill.</p>
+            <p class="sc-st-note">Pay per use, only while a plan is used up. Set a monthly limit at ${lim('claude', 'Anthropic')} and ${lim('codex', 'OpenAI')}.</p>
             <div class="sc-conn sc-bkeys">${row('claude', 'Claude (Anthropic)', 'sk-ant-…')}${row('codex', 'ChatGPT (OpenAI)', 'sk-…')}</div>
             <p class="sc-st-note" id="sc-key-note" role="status">${on.length ? `On the API now: ${on.map(([n]) => esc(label(n))).join(', ')}` : ''}</p></details>`;
     }
