@@ -235,15 +235,18 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
         body["generationConfig"].pop("imageConfig", None)
         body["generationConfig"]["responseFormat"] = {"image": img_cfg}
         code, data, err = _post(url, key, body)
-    png, said = None, []
+    # A layer split ("split into layers: background, …") comes back as 3–6 full-canvas PNGs in one
+    # answer: keep every picture, in Google's order (12-11; the first version kept only the first).
+    pngs, said = [], []
     for cand in (data.get("candidates") or [])[:1]:
         for part in ((cand.get("content") or {}).get("parts") or []):
             inl = part.get("inlineData") or part.get("inline_data")
-            if inl and inl.get("data") and png is None:
-                png = base64.b64decode(inl["data"])
+            if inl and inl.get("data"):
+                pngs.append(base64.b64decode(inl["data"]))
             elif part.get("text"):
                 said.append(part["text"].strip())
-    if code != 200 or png is None:
+    pngs = pngs[:8]
+    if code != 200 or not pngs:
         with _lock:   # nothing made: Google doesn't charge for an error, so take the reservation back
             _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": -cost, "ok": False,
                      "error": (err or "no picture")[:200]})
@@ -258,15 +261,20 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
     day = time.strftime("%Y-%m-%d")
     out_dir = OUT_DIR / day
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}.png"
-    i = 1
-    while out.exists():
-        out = out_dir / f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}-{i}.png"
-        i += 1
-    out.write_bytes(png)
+    stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}"
+    n = 1
+    while (out_dir / f"{stem}.png").exists() or (out_dir / f"{stem}-layer1.png").exists():
+        stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}-{n}"
+        n += 1
+    outs = []
+    for i, png in enumerate(pngs, 1):
+        out = out_dir / (f"{stem}.png" if len(pngs) == 1 else f"{stem}-layer{i}.png")
+        out.write_bytes(png)
+        outs.append(str(out))
+    extra = round(cost * (len(pngs) - 1), 4)   # each picture Google returns is billed; the first was reserved
     with _lock:
-        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": 0, "ok": True,
-                 "path": str(out), "inputs": len(paths)})
+        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": extra, "ok": True,
+                 "path": outs[0], "paths": outs, "inputs": len(paths)})
         today = spent()
-    return {"ok": True, "path": str(out), "usd": cost, "today_usd": today,
+    return {"ok": True, "path": outs[0], "paths": outs, "usd": round(cost + extra, 4), "today_usd": today,
             "left_usd": round(max(0.0, s["daily_usd"] - today), 4), "note": " ".join(said)[:300]}

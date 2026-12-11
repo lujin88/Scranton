@@ -121,3 +121,12 @@ def test_only_picture_makers_and_checks_inputs(here, monkeypatch):
 
 def test_no_key_says_who_adds_it(here):
     assert "Settings" in im.make("visual", "a")["error"]
+
+
+def test_layer_split_keeps_every_picture_and_bills_each(here, monkeypatch):
+    im.set_key(KEY)
+    parts = [{"text": "layers"}] + [{"inlineData": {"mimeType": "image/png", "data": PNG}} for _ in range(4)]
+    _fake(monkeypatch, [(200, {"candidates": [{"content": {"parts": parts}}]})])
+    r = im.make("visual", "Split into layers: background, girl, title", name="row8")
+    assert r["ok"] and len(r["paths"]) == 4 and r["paths"][0].endswith("-layer1.png")
+    assert r["usd"] == pytest.approx(4 * im.PRICE["1K"]) and im.spent() == pytest.approx(4 * im.PRICE["1K"])

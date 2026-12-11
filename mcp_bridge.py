@@ -1819,6 +1819,10 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
     aspect:      e.g. 16:9, 4:5, 1:1 (empty = like the first picture, or square).
     background:  auto, opaque or transparent (transparent PNG for cut-outs and layers).
     name:        a short file name, e.g. "row90-hero-v3".
+    Layers: put the picture in from_images and ask in prompt, naming each layer, e.g. "Split into
+    layers: 1 background (fill in what is behind), 2 the girl, 3 the title text. Keep every pixel."
+    You get 3–6 full-canvas PNGs back (paths, in order; each is billed). Change one layer by sending
+    only that layer with background="transparent", then stack the layers again (or hand them to motion).
     Returns the PNG's path: send it with chat_send(image_path=...). There is a daily limit; when a call
     says it's reached, stop and tell @pm once instead of trying something else."""
     sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
@@ -1830,7 +1834,7 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
     r = await anyio.to_thread.run_sync(lambda: scranton_image.make(sender, prompt, inputs, size, aspect, background, name))
     if not r.get("ok"):
         return "Error: " + str(r.get("error") or "no picture")
-    return json.dumps({"path": r["path"], "cost_usd": r["usd"], "today_usd": r["today_usd"], "left_today_usd": r["left_usd"],
+    return json.dumps({"path": r["path"], "paths": r.get("paths") or [r["path"]], "cost_usd": r["usd"], "today_usd": r["today_usd"], "left_today_usd": r["left_usd"],
                        "google_said": r.get("note", ""),
                        "next": "Look at it before sending. Send it with chat_send(image_path=<path>)."}, ensure_ascii=False)
 
