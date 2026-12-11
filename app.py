@@ -1633,14 +1633,30 @@ def _sc_keep_approved(msg: dict, wait: bool = False) -> None:
         try:
             owner = str(room_settings.get("username") or "Lu")
             team = set(((config or {}).get("agents") or {}).keys())
-            scranton_approved.consider(_sc_shelf(), msg, store.get_by_id, owner, team,
-                                       recent=lambda ch: store.get_recent(4000, channel=ch))
+            item = scranton_approved.consider(_sc_shelf(), msg, store.get_by_id, owner, team,
+                                              recent=lambda ch: store.get_recent(4000, channel=ch))
+            if item and not wait:
+                _sc_spec_ask(item)
         except Exception:
             log.exception("approved shelf")
     if wait:
         work()
     else:
         threading.Thread(target=work, daemon=True).start()
+
+
+def _sc_spec_ask(item: dict) -> None:
+    """Lu just approved a picture/motion: the project manager writes down what it is (12-11, A)."""
+    import scranton_spec
+    if _re.sub(r"-\d+$", "", str(item.get("by") or "").lower()) not in scranton_spec.MAKERS:
+        return
+    lead = str(((config or {}).get("team") or {}).get("lead") or "pm")
+    ch = item.get("channel") or "general"
+    row = f"行 {item['row']} " if item.get("row") else ""
+    had = "，替换现在那张" if scranton_spec.read(ch) else ""
+    store.add("Scranton", f"@{lead} Lu 认可了 {item.get('by')} 的 {row}（#{item.get('target')}）。用 spec_card 把这一版定了什么写成 "
+                          f"3–8 行定稿卡{had}：颜色、字体、构图、角色特征、尺寸或速度，写能检查的，不写「高级」「干净」。"
+                          f"以后的版本都照它做。", channel=ch, reply_to=item.get("approval"))
 
 
 def _sc_shelf_backfill() -> None:

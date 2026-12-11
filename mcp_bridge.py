@@ -472,7 +472,8 @@ def chat_send(
     with _presence_lock:
         _presence[sender] = time.time()
     return (f"Sent (id={msg['id']})" + moved + _length_note(message, clean_choices) + _shown_hint(msg)
-            + _direct_hint(sender, msg, clean_choices) + _two_asks_hint(message) + _low_lane_hint(sender, message, channel))
+            + _direct_hint(sender, msg, clean_choices) + _two_asks_hint(message) + _low_lane_hint(sender, message, channel)
+            + _spec_hint(sender, channel, message, image_path, file_path))
 
 
 def _picture_check(sender: str, message: str, choices, image_path: str, channel: str):
@@ -1834,6 +1835,36 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
                        "google_said": r.get("note", ""),
                        "next": "Look at it before sending. Send it with chat_send(image_path=<path>)."}, ensure_ascii=False)
 
+def _spec_hint(sender, channel, message, image_path, file_path) -> str:
+    try:
+        import scranton_spec
+        return scranton_spec.delivery_hint(sender, channel, message, image_path or "", file_path or "")
+    except Exception:
+        return ""
+
+
+def spec_card(sender: str, channel: str, card: str = "", row: str = "", ctx: Context | None = None) -> str:
+    """定稿卡: what Lu's approved version of this project looks like (Lu, 12-11).
+    Read it (card empty) before you make a new version of a picture, slide or motion, and say in your
+    hand-over which lines you kept and what you changed. Changing a card line needs Lu's yes first.
+    The project manager writes it right after Lu approves a version: 3–8 short, checkable lines
+    (colours, fonts, framing, the character's face/hair/pattern, size, speed), replacing the old card.
+    No taste words ("clean", "premium"): write what someone could get wrong next time."""
+    sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
+    if err:
+        return err
+    import scranton_spec
+    channel = str(channel or "").strip() or "general"
+    if not str(card or "").strip():
+        text = scranton_spec.read(channel)
+        return text or f"No 定稿卡 for #{channel} yet. If Lu has approved a version, ask @pm to write one."
+    lead = str(((config or {}).get("team") or {}).get("lead") or "pm").lower()
+    if _re_mod.sub(r"-\d+$", "", str(sender or "").lower()) != lead:
+        return f"Only @{lead} writes the 定稿卡 (from what Lu approved). Tell @{lead} what should change on it."
+    text, err = scranton_spec.write(channel, sender, card, row)
+    return ("Error: " + err) if err else "Saved. The makers read it before their next version:\n" + text
+
+
 
 def _last_channel_of(sender: str) -> str:
     with _last_read_lock:
@@ -1843,7 +1874,7 @@ def _last_channel_of(sender: str) -> str:
 _ALL_TOOLS = [
     chat_send, chat_read, chat_resync, chat_join, chat_who, chat_rules, chat_decision,
     chat_channels, chat_set_hat, chat_claim, chat_summary, chat_propose_job, chat_handoff, chat_board, chat_said, chat_lessons, chat_team,
-    make_image,
+    make_image, spec_card,
 ]
 
 
