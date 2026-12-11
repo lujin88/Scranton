@@ -761,6 +761,7 @@ def configure(cfg: dict, session_token: str = ""):
     threading.Thread(target=_warm_tokens, daemon=True).start()
 
     _sc_schedule_migrate()
+    _sc_schedule_skills_checkup()
     _sc_shelf_backfill()
     # --- Schedule runner: fires due scheduled prompts every 30s ---
     def _schedule_runner():
@@ -797,6 +798,9 @@ def configure(cfg: dict, session_token: str = ""):
                         continue
                     # Lu, 12-03: a list with nothing in it still wakes the PM (a paid turn) to say "nothing".
                     if s.get("only_if") == "waiting_lu" and not _lu_has_waiting(float(s.get("last_run") or 0)):
+                        schedules.mark_run(s["id"])
+                        continue
+                    if s.get("only_if") == "first_of_month" and time.localtime().tm_mday != 1:
                         schedules.mark_run(s["id"])
                         continue
                     if s.get("daily_at") and late > 600:
@@ -1594,6 +1598,28 @@ def _sc_schedule_migrate() -> None:
         _save_settings()
     except Exception:
         log.exception("schedule migrate")
+
+
+SKILL_CHECKUP_PROMPT = """每月 1 号的 skill 体检（Lu，2026-12-11 选 B）。今天只出方案，不改任何 skill：
+1. 把 ~/.claude/skills、~/.agents/skills 里 Lu 自己的 skill（jin-design-taste、design-review-checklist 等，第三方装的不动）逐个读一遍。每个列出：哪几句是新模型不需要的手把手指令、哪几句和别处重复、哪句已经过时。只列要删或要合并的原句，不重写全文。
+2. 把 Scranton 里 Lu 点了 Keep 的教训（每个项目的教训清单）和上个月的定稿卡挑一遍：同一个纠正出现两次以上、但还没写进对应 skill 的，写成一行准备补进去。
+3. 「为什么不要」：在上个月 Lu 的消息里找她说「不要 / 太 X / 不喜欢 / 不对」并带了原因的，整理成「不要 X，因为 Y（#消息号）」，准备写进 jin-design-taste。没说原因的不编原因，标「原因待 Lu 补」。
+4. 在本频道发一张卡给 @Lu：每个 skill 一段（删几句、补几句，附原句），choices 用「全部照改」「我逐条看」「这个月不改」。Lu 说改之前一个字都不动；改完开 PR 或照她说的方式落地。
+5. 不跑 npx skills update / add / remove（那是 Harness Manager 另外的流程，要先发改动摘要给 Lu 批准）。"""
+
+
+def _sc_schedule_skills_checkup() -> None:
+    """Once (12-11, B): the monthly skill check-up, 09:17 on the 1st, by the Harness Manager."""
+    if schedules is None or room_settings.get("skills_checkup_1211"):
+        return
+    try:
+        target = "harness" if "harness" in ((config or {}).get("agents") or {}) else str(((config or {}).get("team") or {}).get("lead") or "pm")
+        s = schedules.create(SKILL_CHECKUP_PROMPT, [target], channel=f"dm-{target}", daily_at="09:17", created_by="scranton")
+        schedules.set_fields(s["id"], only_if="first_of_month")
+        room_settings["skills_checkup_1211"] = True
+        _save_settings()
+    except Exception:
+        log.exception("skills checkup schedule")
 
 
 def _row_waits_on(r: dict, rid: int) -> bool:
@@ -3280,6 +3306,29 @@ def _row_moved(channel: str) -> dict[int, float]:
         for i in _row_ids(str(m.get("text") or "")):
             out[i] = max(out.get(i, 0.0), float(m.get("timestamp") or 0))
     return out
+
+
+@app.post("/api/scranton/spec/line")
+async def scranton_spec_line(request: Request):
+    """Lu's tuned motion numbers (static/motion-tune.html, 12-11 B) go onto the channel's 定稿卡.
+    One line per row: tuning the same row again replaces its line."""
+    import scranton_spec
+    body = await request.json()
+    ch = str(body.get("channel") or "").strip()
+    line = _re.sub(r"\s+", " ", str(body.get("line") or "")).strip()
+    row = str(body.get("row") or "").strip()
+    if ch not in room_settings.get("channels", []) or not line.startswith("动效：") or len(line) > 150 or (row and not row.isdigit()):
+        return JSONResponse({"ok": False, "error": "Not saved: unknown channel or line."}, status_code=400)
+    tag = f"行 {row} " if row else ""
+    keep = [l for l in scranton_spec.lines(ch) if not l.startswith(f"{tag}动效：")]
+    new = keep + [tag + line]
+    if len(new) > scranton_spec.MAX_LINES:
+        return JSONResponse({"ok": False, "error": f"The 定稿卡 of #{ch} is full ({scranton_spec.MAX_LINES} lines). Ask @pm to trim it, then add this."})
+    owner = str(room_settings.get("username") or "Lu")
+    _text, err = scranton_spec.write(ch, owner, "\n".join(new), row)
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    return JSONResponse({"ok": True, "lines": len(new)})
 
 
 @app.get("/api/scranton/attention")
