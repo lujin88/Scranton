@@ -472,7 +472,7 @@ def chat_send(
     with _presence_lock:
         _presence[sender] = time.time()
     return (f"Sent (id={msg['id']})" + moved + _length_note(message, clean_choices) + _shown_hint(msg)
-            + _direct_hint(sender, msg, clean_choices) + _two_asks_hint(message) + _low_lane_hint(sender, message, channel))
+            + _direct_hint(sender, msg, clean_choices) + _two_asks_hint(message) + _low_lane_hint(sender, message, channel) + _account_out_hint(message))
 
 
 def _picture_check(sender: str, message: str, choices, image_path: str, channel: str):
@@ -1453,6 +1453,24 @@ def _two_asks_hint(message: str) -> str:
             f"Next time: one message (or one card with choices) per thing she has to answer, each with its own picture.")
 
 
+def _account_out_hint(message: str) -> str:
+    """Lu, 12-10 (A): while the Google account's quota is out, an @ to a Gemini teammate reaches
+    nobody who can work. Say who stands in, and until when."""
+    try:
+        d = json.loads((Path(__file__).parent / "data" / "model_fallback.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return ""
+    now = time.time()
+    out = []
+    for name, r in (d.items() if isinstance(d, dict) else []):
+        if not (isinstance(r, dict) and r.get("account") and now < float(r.get("until") or 0)):
+            continue
+        if _re_mod.search(r"@" + _re_mod.escape(name) + r"(?![\w-])", str(message or "")):
+            when = time.strftime("%m-%d %H:%M", time.localtime(float(r["until"])))
+            out.append(f"@{name} can't work until {when} (Google account quota)" + (f": send it to @{r['stand_in']} instead" if r.get("stand_in") else ""))
+    return ("\n" + "; ".join(out) + ".") if out else ""
+
+
 LOW_QUIET_MINUTES = 60
 
 
@@ -1654,6 +1672,7 @@ def _low_lane_hint(sender: str, message: str, channel: str) -> str:
     if not _re_mod.search(r"照做｜|探索｜", text) or _re_mod.search(r"第\s*2\s*次|两轮|转给|转你|转 dev", text):
         return ""
     hit = [(h, g) for h, g in first.items() if _re_mod.search(r"@" + _re_mod.escape(h) + r"(?![\w-])", text)]
+    hit = [(h, g) for h, g in hit if not _account_out_hint("@" + g)]   # its account is out: the stand-in is right
     if not hit:
         return ""
     return ("\nThis project is low priority: " + ", ".join(f"@{g} before @{h}" for h, g in hit)
