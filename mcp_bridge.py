@@ -493,7 +493,8 @@ def chat_send(
         _presence[sender] = time.time()
     return (f"Sent (id={msg['id']})" + moved + _length_note(message, clean_choices) + _shown_hint(msg)
             + _direct_hint(sender, msg, clean_choices) + _two_asks_hint(message) + _low_lane_hint(sender, message, channel) + _account_out_hint(message)
-            + _spec_hint(sender, channel, message, image_path, file_path))
+            + _spec_hint(sender, channel, message, image_path, file_path)
+            + _row_brief_hint(sender, channel, message, image_path, file_path))
 
 
 def _picture_check(sender: str, message: str, choices, image_path: str, channel: str):
@@ -1888,6 +1889,37 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
                        "google_said": r.get("note", ""),
                        "next": "Look at it before sending. Send it with chat_send(image_path=<path>)."}, ensure_ascii=False)
 
+def _recent_messages(n: int = 8000) -> list:
+    try:
+        with store._lock:
+            return list(store._messages[-n:])
+    except Exception:
+        return []
+
+
+def _row_brief_hint(sender, channel, message, image_path, file_path) -> str:
+    try:
+        import scranton_rowbrief
+        pics = bool(str(image_path or "").strip()) or bool(_re_mod.search(r"\.(png|jpe?g|webp|gif|mp4|mov)\s*$", str(file_path or ""), _re_mod.I | _re_mod.M))
+        if not pics:
+            return ""
+        return scranton_rowbrief.delivery_hint(sender, channel or "general", message, pics, _recent_messages(), _owner_name())
+    except Exception:
+        return ""
+
+
+def row_brief(sender: str, channel: str, row: str, all: bool = False, ctx: Context | None = None) -> str:
+    """Everything Lu said about one board row, oldest first, and who made its pictures (Lu, 12-12).
+    Read it before you pick up a row someone else worked on, and before each new version: the next
+    version answers all of her points, not only the last message."""
+    sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
+    if err:
+        return err
+    import scranton_rowbrief
+    g = scranton_rowbrief.gather(_recent_messages(), str(channel or "general"), str(row or ""), _owner_name())
+    return scranton_rowbrief.brief_text(str(channel or "general"), str(row or ""), g, limit=200 if all else 12)
+
+
 def _spec_hint(sender, channel, message, image_path, file_path) -> str:
     try:
         import scranton_spec
@@ -1927,7 +1959,7 @@ def _last_channel_of(sender: str) -> str:
 _ALL_TOOLS = [
     chat_send, chat_read, chat_resync, chat_join, chat_who, chat_rules, chat_decision,
     chat_channels, chat_set_hat, chat_claim, chat_summary, chat_propose_job, chat_handoff, chat_board, chat_said, chat_lessons, chat_team,
-    make_image, spec_card,
+    make_image, spec_card, row_brief,
 ]
 
 
