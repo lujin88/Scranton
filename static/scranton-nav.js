@@ -780,8 +780,8 @@
             tiles.className = 'sc-ov-tiles sc-inbox-tiles';
             tiles.innerHTML = `<button type="button" class="sc-ov-tile${actKind === 'wait' ? ' on' : ''}" data-state="waiting_lu" data-kind="wait" aria-pressed="${actKind === 'wait'}"><b>${nWait}</b><span>Needs your answer</span></button>`
                 + `<button type="button" class="sc-ov-tile${actKind === 'stuck' ? ' on' : ''}" data-state="blocked" data-kind="stuck" aria-pressed="${actKind === 'stuck'}"><b>${nStuck}</b><span>Stuck or no update</span></button>`
-                + (checks.length ? `<button type="button" class="sc-ov-tile${actKind === 'check' ? ' on' : ''}" data-kind="check" aria-pressed="${actKind === 'check'}"><b>${checks.length}</b><span>Done, to check</span></button>` : '')
-                + (rules.length ? `<button type="button" class="sc-ov-tile${actKind === 'rules' ? ' on' : ''}" data-kind="rules" aria-pressed="${actKind === 'rules'}"><b>${rules.length}</b><span>Rules to confirm</span></button>` : '');
+                + (checks.length ? `<button type="button" class="sc-ov-tile${actKind === 'check' ? ' on' : ''}" data-kind="check" aria-pressed="${actKind === 'check'}"><b>${checks.length}</b><span>Check finished work</span></button>` : '')
+                + (rules.length ? `<button type="button" class="sc-ov-tile${actKind === 'rules' ? ' on' : ''}" data-kind="rules" aria-pressed="${actKind === 'rules'}"><b>${rules.length}</b><span>Rules: keep or drop</span></button>` : '');
             tiles.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { actKind = actKind === b.dataset.kind ? '' : b.dataset.kind; renderInbox(); }));
             list.appendChild(tiles);
             for (const [ch, g] of proj) {
@@ -809,12 +809,12 @@
             // 不按要求做" — "taken" only ever meant someone had picked it up). Right finishes it;
             // Not right sends her own words back to whoever made it.
             if (checks.length && (!actKind || actKind === 'check')) {
-                list.insertAdjacentHTML('beforeend', `<div class="sc-rules-head"><h4>Done, to check · ${checks.length}</h4>`
+                list.insertAdjacentHTML('beforeend', `<div class="sc-rules-head"><h4>Check finished work · ${checks.length}</h4>`
                     + `<p>Your words at the left, what was made of them at the right. Nothing counts as finished until you say it is right.</p></div>`);
                 checks.forEach(addCheck);
             }
             if (rules.length && (!actKind || actKind === 'rules')) {
-                list.insertAdjacentHTML('beforeend', `<div class="sc-rules-head"><h4>Rules to confirm · ${rules.length}</h4>`
+                list.insertAdjacentHTML('beforeend', `<div class="sc-rules-head"><h4>Rules: keep or drop · ${rules.length}</h4>`
                     + `<p>Not questions: things you corrected, written as one line each so you don't say them twice. Keep one and the team follows it on that project from now on; drop it and nothing changes.</p></div>`);
                 rules.forEach((x) => addLesson(x.l, x.ch));
             }

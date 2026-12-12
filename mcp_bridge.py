@@ -224,6 +224,20 @@ _SECRET_NAME = _re_mod.compile(
     r"\.(pem|key|p12|pfx|keychain)$", _re_mod.I)
 
 
+def _picture_backwards(sender: str, channel: str, paths: list, upload_dir) -> str:
+    """Lu, 12-12: pictures she turned down came back, and the same picture was posted twice."""
+    try:
+        import scranton_versions
+        if store is None:
+            return ""
+        with store._lock:
+            msgs = list(store._messages[-8000:])
+        return scranton_versions.check(sender, channel or "general", [os.path.expanduser(p) for p in paths], msgs,
+                                       _owner_name(), Path(upload_dir))
+    except Exception:
+        return ""
+
+
 def _files_to_attach(file_path: str):
     """Lu, 12-04: from her laptop or phone she wants to take a file a teammate made on the Mac mini and give
     it to another assistant. Teammates could only post pictures; now any file, copied into uploads/ like
@@ -416,6 +430,9 @@ def chat_send(
             raw_dir = config["images"].get("upload_dir", raw_dir)
         upload_dir = Path(raw_dir)
         upload_dir.mkdir(parents=True, exist_ok=True)
+        stop = _picture_backwards(sender, channel, paths, upload_dir)
+        if stop:
+            return stop
         for one in paths:
             src = Path(os.path.expanduser(one))
             filename = f"{uuid.uuid4().hex[:8]}{src.suffix}"
@@ -423,6 +440,10 @@ def chat_send(
             attachments.append({"name": src.name, "url": f"/uploads/{filename}"})
 
     if file_path:
+        stop = _picture_backwards(sender, channel, [p.strip() for p in str(file_path).splitlines() if p.strip()],
+                                  Path((config or {}).get("images", {}).get("upload_dir", "./uploads")))
+        if stop:
+            return stop
         files, why = _files_to_attach(file_path)
         if why:
             return why
@@ -1808,9 +1829,13 @@ def chat_lessons(sender: str, action: str = "list", channel: str = "", lessons: 
 
 
 async def make_image(sender: str, prompt: str, from_images: str = "", size: str = "1K", aspect: str = "",
-                     background: str = "auto", name: str = "", ctx: Context | None = None) -> str:
+                     background: str = "auto", name: str = "", mask: str = "", continue_from: str = "",
+                     ctx: Context | None = None) -> str:
     """Make or change a picture with Google's Nano Banana 3 (pay per picture, from Lu's key; Lu, 12-10).
-    For the picture makers. This is the tool for pictures: no Python/PIL drawing passed off as a made picture.
+    For the picture makers. Paid per picture: drafts and directions come from your own app's picture
+    tool first (free in the plan); use this for the chosen direction, exact text, transparency or layers,
+    an exact size, a one-spot edit of an approved version, or a real screenshot placed in a scene.
+    No Python/PIL drawing passed off as a made picture.
 
     prompt:      what to draw, or what to change. To change one thing, say what stays exactly as it is.
     from_images: pictures to start from or match, absolute paths one per line (up to 14): the picture
@@ -1820,6 +1845,15 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
     aspect:      e.g. 16:9, 4:5, 1:1 (empty = like the first picture, or square).
     background:  auto, opaque or transparent (transparent PNG for cut-outs and layers).
     name:        a short file name, e.g. "row90-hero-v3".
+    mask:        a black-and-white PNG the size of the picture: white = change, black = keep exactly.
+                 Lu draws these in Scranton ("Edit" on a picture). The picture goes first in from_images
+                 (or in continue_from).
+    continue_from: a picture this tool made earlier (or that Lu sent from one): the edit continues from
+                 that turn, so Google remembers it instead of starting over. Use it for every next version.
+    Layers: put the picture in from_images and ask in prompt, naming each layer, e.g. "Split into
+    layers: 1 background (fill in what is behind), 2 the girl, 3 the title text. Keep every pixel."
+    You get 3–6 full-canvas PNGs back (paths, in order; each is billed). Change one layer by sending
+    only that layer with background="transparent", then stack the layers again (or hand them to motion).
     Returns the PNG's path: send it with chat_send(image_path=...). There is a daily limit; when a call
     says it's reached, stop and tell @pm once instead of trying something else."""
     sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
@@ -1828,10 +1862,11 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
     import anyio
     import scranton_image
     inputs = [p for p in str(from_images or "").splitlines() if p.strip()]
-    r = await anyio.to_thread.run_sync(lambda: scranton_image.make(sender, prompt, inputs, size, aspect, background, name))
+    r = await anyio.to_thread.run_sync(lambda: scranton_image.make(sender, prompt, inputs, size, aspect, background, name,
+                                                                   mask, continue_from))
     if not r.get("ok"):
         return "Error: " + str(r.get("error") or "no picture")
-    return json.dumps({"path": r["path"], "cost_usd": r["usd"], "today_usd": r["today_usd"], "left_today_usd": r["left_usd"],
+    return json.dumps({"path": r["path"], "paths": r.get("paths") or [r["path"]], "cost_usd": r["usd"], "today_usd": r["today_usd"], "left_today_usd": r["left_usd"],
                        "google_said": r.get("note", ""),
                        "next": "Look at it before sending. Send it with chat_send(image_path=<path>)."}, ensure_ascii=False)
 

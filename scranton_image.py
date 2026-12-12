@@ -158,9 +158,9 @@ def _image_part(path: str) -> tuple[dict | None, str]:
     return {"inline_data": {"mime_type": mime, "data": base64.b64encode(p.read_bytes()).decode("ascii")}}, ""
 
 
-def _post(url: str, key: str, body: dict) -> tuple[int, dict, str]:
+def _post(url: str, key: str, body: dict, headers: dict | None = None) -> tuple[int, dict, str]:
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
-                                 headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+                                 headers={"x-goog-api-key": key, "Content-Type": "application/json", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             return r.status, json.loads(r.read().decode("utf-8") or "{}"), ""
@@ -175,12 +175,109 @@ def _post(url: str, key: str, body: dict) -> tuple[int, dict, str]:
         return 0, {}, f"could not reach Google: {e}"
 
 
+# ---------------------------------------------------------------- Interactions API (Lu, 12-12, A)
+# Masks ("change only the white part") and follow-up edits that remember the last picture
+# (previous_interaction_id) are on Google's Interactions API. Transparency is native there too.
+INTERACTIONS = "https://generativelanguage.googleapis.com/v1beta/interactions"
+API_REVISION = "2026-05-20"
+CHAIN_FILE = ROOT / "data" / "image-interactions.json"
+
+
+def _sha(path: str) -> str:
+    import hashlib
+    try:
+        return hashlib.sha256(Path(os.path.expanduser(path)).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _chain_get(path: str) -> str:
+    sha = _sha(path)
+    try:
+        return str((json.loads(CHAIN_FILE.read_text("utf-8")).get(sha) or {}).get("id") or "") if sha else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def _chain_put(paths: list[str], iid: str) -> None:
+    if not iid:
+        return
+    try:
+        d = json.loads(CHAIN_FILE.read_text("utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    for p in paths:
+        sha = _sha(p)
+        if sha:
+            d[sha] = {"id": iid, "at": time.time()}
+    d = dict(sorted(d.items(), key=lambda kv: kv[1].get("at", 0))[-500:])
+    CHAIN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CHAIN_FILE.write_text(json.dumps(d), "utf-8")
+
+
+def _ipart(path: str, ref: str = "") -> tuple[dict | None, str]:
+    part, err = _image_part(path)
+    if err:
+        return None, err
+    out = {"type": "image", "mime_type": part["inline_data"]["mime_type"], "data": part["inline_data"]["data"]}
+    if ref:
+        out["annotations"] = [{"type": "image_metadata", "reference_type": ref}]
+    return out, ""
+
+
+def _collect(node, sent: set, pngs: list, said: list, under_input: bool = False) -> None:
+    """Every image Google returned, in order, wherever the envelope puts it; never our own inputs."""
+    if isinstance(node, dict):
+        typ = str(node.get("type") or "")
+        here_input = under_input or typ in ("user_input", "input")
+        if typ == "image" and isinstance(node.get("data"), str) and not here_input:
+            pngs.append(base64.b64decode(node["data"]))
+        elif typ == "text" and isinstance(node.get("text"), str) and not here_input:
+            said.append(node["text"].strip())
+        for k, v in node.items():
+            if k in ("input", "previous_input"):
+                continue
+            _collect(v, sent, pngs, said, here_input)
+    elif isinstance(node, list):
+        for v in node:
+            _collect(v, sent, pngs, said, under_input)
+
+
+def _interact(key: str, prompt: str, inputs: list[str], mask: str, prev_id: str, size: str, aspect: str,
+              background: str) -> tuple[int, list, list, str, str]:
+    """Returns (status, pngs, said, error, interaction id)."""
+    parts: list[dict] = [{"type": "text", "text": prompt}]
+    for i, p in enumerate(inputs):
+        part, err = _ipart(p, "base_image" if (mask and i == 0) else "")
+        if err:
+            return 400, [], [], err, ""
+        parts.append(part)
+    if mask:
+        part, err = _ipart(mask, "mask")
+        if err:
+            return 400, [], [], "mask: " + err, ""
+        parts.insert(2, part)            # base image, then its mask, then references
+    fmt = {"type": "image", "mime_type": "image/png", "image_size": size}
+    if aspect:
+        fmt["aspect_ratio"] = aspect
+    if background != "auto":
+        fmt["background"] = background
+    body = {"model": MODEL, "input": parts, "response_format": fmt}
+    if prev_id:
+        body["previous_interaction_id"] = prev_id
+    code, data, err = _post(INTERACTIONS, key, body, {"Api-Revision": API_REVISION})
+    pngs: list = []
+    said: list = []
+    _collect(data, {p.get("data") for p in parts if p.get("type") == "image"}, pngs, said)
+    return code, pngs, said, err, str(data.get("id") or "")
+
+
 def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "-", s or "").strip("-")[:40] or "image"
 
 
 def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K", aspect: str = "",
-         background: str = "auto", name: str = "") -> dict:
+         background: str = "auto", name: str = "", mask: str = "", continue_from: str = "") -> dict:
     """Make or edit one picture. Returns {"ok": True, "path", "usd", "today_usd", "left_usd", "note"}
     or {"ok": False, "error"}."""
     who = (who or "").lower()
@@ -206,6 +303,14 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
     if not key:
         return {"ok": False, "error": "No Google key yet: Lu adds it in Settings → Connections → Pictures. "
                                       "Tell @pm once; don't fall back to another tool or a script."}
+    mask = str(mask or "").strip()
+    continue_from = str(continue_from or "").strip()
+    if continue_from and not Path(os.path.expanduser(continue_from)).is_file():
+        return {"ok": False, "error": f"Picture not found: {continue_from}"}
+    if mask and not (paths or continue_from):
+        return {"ok": False, "error": "A mask needs the picture it belongs to: put it first in from_images (or in continue_from)."}
+    if mask and not Path(os.path.expanduser(mask)).is_file():
+        return {"ok": False, "error": f"Mask not found: {mask}"}
     parts: list[dict] = [{"text": prompt}]
     for p in paths:
         part, err = _image_part(str(p))
@@ -221,34 +326,62 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
                                           "Lu can raise the limit in Settings → Connections."}
         # counted before the call, so a second teammate can't start one that only fits if this one fails
         _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": cost, "ok": None})
-    img_cfg = {"imageSize": size}
-    if aspect:
-        img_cfg["aspectRatio"] = aspect
-    if background != "auto":
-        img_cfg["background"] = background
-    body = {"contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": img_cfg}}
-    url = API.format(model=MODEL)
-    code, data, err = _post(url, key, body)
-    if code == 400 and "imageConfig" in err:
-        # Google's newer docs write the same settings as responseFormat.image
-        body["generationConfig"].pop("imageConfig", None)
-        body["generationConfig"]["responseFormat"] = {"image": img_cfg}
+    use_inter = bool(mask or continue_from) or background != "auto"
+    iid = ""
+    if use_inter:
+        prev = _chain_get(continue_from) if continue_from and not mask else ""
+        base = ([continue_from] if continue_from and (mask or not prev) else []) + paths
+        code, pngs, said, err, iid = _interact(key, prompt, base, mask, prev, size, aspect, background)
+        if prev and code in (400, 404) and "interaction" in err.lower():
+            # Google no longer has that turn: send the picture itself instead
+            code, pngs, said, err, iid = _interact(key, prompt, [continue_from] + paths, mask, "", size, aspect, background)
+        if code in (400, 404) and not (mask or continue_from):
+            use_inter = False    # only a transparent background asked for: the older endpoint can still do it
+    if not use_inter:
+        img_cfg = {"imageSize": size}
+        if aspect:
+            img_cfg["aspectRatio"] = aspect
+        if background != "auto":
+            img_cfg["background"] = background
+        body = {"contents": [{"role": "user", "parts": parts}],
+                "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": img_cfg}}
+        url = API.format(model=MODEL)
         code, data, err = _post(url, key, body)
-    png, said = None, []
-    for cand in (data.get("candidates") or [])[:1]:
-        for part in ((cand.get("content") or {}).get("parts") or []):
-            inl = part.get("inlineData") or part.get("inline_data")
-            if inl and inl.get("data") and png is None:
-                png = base64.b64decode(inl["data"])
-            elif part.get("text"):
-                said.append(part["text"].strip())
-    if code != 200 or png is None:
+        # 12-11/12 live: v1 answers 'Unknown name "background" at generation_config.image_config'. The
+        # newer fields are on v1beta first; if that refuses too, ask for it in words (the model honours
+        # "transparent background") so a cut-out never fails just because of one field.
+        if code == 400 and "Unknown name" in err:
+            url = url.replace("/v1/", "/v1beta/")
+            code, data, err = _post(url, key, body)
+        if code == 400 and "Unknown name" in err and "background" in img_cfg:
+            bg = img_cfg.pop("background")
+            body["generationConfig"]["imageConfig"] = img_cfg
+            parts[0]["text"] = prompt + (" Output a PNG with a fully transparent background (alpha), no backdrop."
+                                         if bg == "transparent" else " Use a solid, opaque background.")
+            code, data, err = _post(url, key, body)
+        if code == 400 and "Unknown name" in err:
+            body["generationConfig"].pop("imageConfig", None)
+            body["generationConfig"]["responseFormat"] = {"image": img_cfg}
+            code, data, err = _post(url, key, body)
+        # A layer split ("split into layers: background, …") comes back as 3–6 full-canvas PNGs in one
+        # answer: keep every picture, in Google's order (12-11; the first version kept only the first).
+        pngs, said = [], []
+        for cand in (data.get("candidates") or [])[:1]:
+            for part in ((cand.get("content") or {}).get("parts") or []):
+                inl = part.get("inlineData") or part.get("inline_data")
+                if inl and inl.get("data"):
+                    pngs.append(base64.b64decode(inl["data"]))
+                elif part.get("text"):
+                    said.append(part["text"].strip())
+        pngs = pngs[:8]
+    if code != 200 or not pngs:
         with _lock:   # nothing made: Google doesn't charge for an error, so take the reservation back
             _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": -cost, "ok": False,
                      "error": (err or "no picture")[:200]})
         if code in (401, 403):
             return {"ok": False, "error": f"Google refused the key ({code}). Tell @pm once: Lu checks the key in AI Studio. Don't retry."}
+        if "credits are depleted" in err or "prepayment" in err.lower():
+            return {"ok": False, "error": "Lu's prepaid Google credit is used up. Tell @pm once (Lu tops it up in AI Studio → Billing); don't retry or switch tools."}
         if code == 429:
             return {"ok": False, "error": "Google says too many pictures right now (429). Stop and tell @pm once; don't retry in a loop."}
         if code == 0:
@@ -258,15 +391,21 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
     day = time.strftime("%Y-%m-%d")
     out_dir = OUT_DIR / day
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}.png"
-    i = 1
-    while out.exists():
-        out = out_dir / f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}-{i}.png"
-        i += 1
-    out.write_bytes(png)
+    stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}"
+    n = 1
+    while (out_dir / f"{stem}.png").exists() or (out_dir / f"{stem}-layer1.png").exists():
+        stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}-{n}"
+        n += 1
+    outs = []
+    for i, png in enumerate(pngs, 1):
+        out = out_dir / (f"{stem}.png" if len(pngs) == 1 else f"{stem}-layer{i}.png")
+        out.write_bytes(png)
+        outs.append(str(out))
+    _chain_put(outs, iid)
+    extra = round(cost * (len(pngs) - 1), 4)   # each picture Google returns is billed; the first was reserved
     with _lock:
-        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": 0, "ok": True,
-                 "path": str(out), "inputs": len(paths)})
+        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": extra, "ok": True,
+                 "path": outs[0], "paths": outs, "inputs": len(paths)})
         today = spent()
-    return {"ok": True, "path": str(out), "usd": cost, "today_usd": today,
+    return {"ok": True, "path": outs[0], "paths": outs, "usd": round(cost + extra, 4), "today_usd": today,
             "left_usd": round(max(0.0, s["daily_usd"] - today), 4), "note": " ".join(said)[:300]}
