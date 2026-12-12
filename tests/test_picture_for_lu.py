@@ -74,3 +74,14 @@ def test_a_merge_card_says_how_to_undo_and_what_was_not_checked(monkeypatch):
     assert B._merge_card_gaps("pm", "@Lu 行 6 用哪张图（PR #12 里两版都有）", ["派对静物", "礼物盒"]) == ""      # not a merge card
     assert B._merge_card_gaps("pm", "@Lu 标题要不要合并成一行？", ["合并成一行", "保持两行"]) == ""             # no pull request
     assert B._merge_card_gaps("dev", card.replace("@Lu", "@qa"), opts) == ""
+
+
+def test_several_pictures_with_options_must_say_which_is_which(monkeypatch):
+    _setup(monkeypatch)
+    """Lu, 12-12: questions and pictures apart, she couldn't tell which was which."""
+    _, err = B._picture_check("pm", "@Lu 用哪个？", ["A. 条纹", "B. 纯色"], "/tmp/a.png\n/tmp/b.png", "slides")
+    assert "which picture" in err
+    assert B._picture_check("pm", "@Lu 用哪个？", ["A. 条纹（图 1）", "B. 纯色（图 2）"], "/tmp/a.png\n/tmp/b.png", "slides")[1] == ""
+    assert B._picture_check("pm", "@Lu 用哪个？", ["A", "B"], "/tmp/ab.png", "slides")[1] == ""
+    # a picture attached as a file counts as a picture
+    assert B._picture_check("pm", "@Lu 这页标题要不要再小一点？", [], "", "slides", "/tmp/page.png")[1] == ""

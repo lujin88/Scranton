@@ -452,7 +452,7 @@ def chat_send(
     reply_id = reply_to if reply_to >= 0 else None
     if reply_id is not None and store.get_by_id(reply_id) is None:
         return f"Message #{reply_to} not found."
-    message, why_not = _picture_check(sender, message, choices, image_path, channel)
+    message, why_not = _picture_check(sender, message, choices, image_path, channel, file_path)
     if why_not:
         return why_not
     why_not = (_low_lane_hold(sender, message, channel, reply_id)
@@ -496,7 +496,7 @@ def chat_send(
             + _direct_hint(sender, msg, clean_choices) + _two_asks_hint(message) + _low_lane_hint(sender, message, channel) + _account_out_hint(message))
 
 
-def _picture_check(sender: str, message: str, choices, image_path: str, channel: str):
+def _picture_check(sender: str, message: str, choices, image_path: str, channel: str, file_path: str = ""):
     """Lu, 11-18: "PM 经常问我的问题我没办法回答，因为我要他配图，他也不给我配图". That day 12 of
     44 cards and 11 of 29 other questions to her came without a picture. A question to her has to
     show what it is about. Returns (message, error): the message loses its 「无图：…」 line."""
@@ -505,14 +505,24 @@ def _picture_check(sender: str, message: str, choices, image_path: str, channel:
     m = _re_mod.match(r"\s*无图[：:]\s*(\S[^\n]{3,})\n?", text)
     if m:
         return text[m.end():].lstrip() or text, ""          # said why there is nothing to show
-    if not owner or str(image_path or "").strip() or sender.lower() in ("scranton", "system", owner.lower()):
+    pics = [p for p in str(image_path or "").splitlines() if p.strip()] + \
+        [p for p in str(file_path or "").splitlines() if _re_mod.search(r"\.(png|jpe?g|webp|gif|mp4|mov)\s*$", p, _re_mod.I)]
+    if not owner or sender.lower() in ("scranton", "system", owner.lower()):
         return text, ""
     to_owner = bool(_re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I))
-    has_choices = any(isinstance(c, str) and c.strip() for c in (choices or []))
+    real_choices = [c for c in (choices or []) if isinstance(c, str) and c.strip()]
+    has_choices = bool(real_choices)
     # A card, or a message that ends on a question. A "？" in the middle of a report doesn't count.
     last = next((l for l in reversed(text.strip().split("\n")) if l.strip()), "")
     asks = has_choices or bool(_re_mod.search(r"[?？]\s*$|吗[。 ]?$", last.strip()))
     if not (to_owner and asks):
+        return text, ""
+    if pics:
+        # Lu, 12-12: 「图片和问题又不放在一块，我搞不清楚哪个是哪个」. Several pictures with options: say
+        # in each option which picture it is, or put the options side by side in one picture.
+        if has_choices and len(pics) > 1 and not all(_re_mod.search(r"图\s*\d|第\s*\d\s*张|左|右|上排|下排|[A-D]\s*[｜|]", c) for c in real_choices):
+            return text, (f"Not sent. {owner} can't tell which picture goes with which option. Either put the options side by side "
+                          f"in ONE picture (labelled A | B), or write in each option which picture it is (图 1 / 图 2, in the order attached).")
         return text, ""
     return text, (
         f"Not sent. {owner} can't answer a question she can't see. Send it again with image_path = one picture "

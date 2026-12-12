@@ -63,6 +63,62 @@ async def scranton_pr_state(request: Request):
     return JSONResponse(dict(zip(urls, got)))
 
 
+# ---------------------------------------------------------------- PRs waiting to be merged (Lu, 12-12)
+# 「每次都散落在一块，又不给我链接，我就搞不太清楚」: one list in Activity, each PR a link.
+_merge_cache = {"at": 0.0, "items": []}
+_LU_MERGES_RX = None
+
+
+def _to_merge_now() -> list:
+    import json as _json
+    import re as _re2
+    A = _app()
+    owner = str((A.config.get("team") or {}).get("github_owner") or "lujin88")
+    if _time_pr.time() < A._pr_backoff_until[0] or not _shutil_pr.which("gh"):
+        return _merge_cache["items"]
+    try:
+        r = _sp_pr.run(["gh", "search", "prs", "--owner", owner, "--state", "open", "--limit", "40",
+                        "--json", "url,title,repository,updatedAt,createdAt,labels,body,number,isDraft"],
+                       capture_output=True, text=True, timeout=20)
+    except Exception:
+        return _merge_cache["items"]
+    if r.returncode != 0:
+        err = (r.stderr or "").lower()
+        if any(k in err for k in ("rate limit", "403", "429", "suspended", "abuse")):
+            A._pr_backoff_until[0] = _time_pr.time() + 1800
+        return _merge_cache["items"]
+    try:
+        rows = _json.loads(r.stdout or "[]")
+    except ValueError:
+        return _merge_cache["items"]
+    lu_rx = _re2.compile(r"由\s*Lu\s*合|Lu\s*合|只由\s*Lu|Lu merges|等你合|要你来合")
+    out = []
+    for p in rows:
+        if p.get("isDraft"):
+            continue
+        labels = [str((l or {}).get("name") or "") for l in (p.get("labels") or [])]
+        title = str(p.get("title") or "")
+        body = str(p.get("body") or "")
+        yours = bool(lu_rx.search(body) or title.startswith("执行：") or "design" in labels)
+        if "hold" in labels:
+            continue
+        first = next((l.strip() for l in body.splitlines() if l.strip() and not l.startswith(("#", "🤖", "http"))), "")
+        out.append({"url": p.get("url"), "title": title[:120], "repo": str((p.get("repository") or {}).get("name") or ""),
+                    "number": p.get("number"), "updated": p.get("updatedAt"), "created": p.get("createdAt"),
+                    "yours": yours, "what": first[:160]})
+    out.sort(key=lambda x: (not x["yours"], str(x.get("created") or "")))
+    return out
+
+
+@router.get("/api/scranton/to-merge")
+async def scranton_to_merge():
+    now = _time_pr.time()
+    if now - _merge_cache["at"] > 600:          # one search every 10 minutes: one bot account for everyone
+        _merge_cache["items"] = await asyncio.to_thread(_to_merge_now)
+        _merge_cache["at"] = now
+    return JSONResponse({"items": _merge_cache["items"]})
+
+
 @router.get("/api/scranton/report")
 async def scranton_report(days: int = 7):
     A = _app()

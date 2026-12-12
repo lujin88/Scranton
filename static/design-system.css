@@ -2214,3 +2214,14 @@ body.sc-report-open #scroll-anchor { display: none !important; }
     background: transparent; color: var(--ds-text-2); cursor: pointer;
 }
 #slash-menu .slash-close:hover { background: var(--ds-hover); color: var(--ds-text); }
+
+/* To merge on GitHub (Activity, Lu 12-12) */
+.sc-merge-list { display: grid; gap: var(--ds-2); margin: var(--ds-3) 0 var(--ds-5); }
+.sc-merge-list h4 { margin: 0 0 var(--ds-1); font-size: var(--ds-fs-sm); color: var(--ds-text-2); font-weight: 600; }
+.sc-merge-row { display: flex; align-items: center; gap: var(--ds-3); padding: var(--ds-3) var(--ds-4); border-radius: var(--ds-r-row); background: var(--ds-raised); color: var(--ds-text); text-decoration: none; }
+.sc-merge-row:hover { background: var(--ds-overlay); }
+.sc-merge-t { display: grid; gap: var(--ds-1); flex: 1; min-width: 0; }
+.sc-merge-t small { color: var(--ds-text-2); font-size: var(--ds-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-merge-go { display: inline-flex; align-items: center; gap: var(--ds-1); color: var(--ds-accent); font-size: var(--ds-fs-sm); white-space: nowrap; }
+.sc-merge-list details summary { cursor: pointer; font-size: var(--ds-fs-sm); color: var(--ds-text-2); padding: var(--ds-2) 0; }
+.sc-merge-none { margin: 0; color: var(--ds-text-2); font-size: var(--ds-fs-sm); }
