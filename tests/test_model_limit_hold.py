@@ -67,9 +67,9 @@ def _setup(monkeypatch, tmp_path, hold):
     return app, posted, restarted, overrides
 
 
-def _check(app, who):
+def _check(app, who, text="This model's limit is reached, switch to a different model. Resets in 3h47m"):
     app._who = who
-    r = asyncio.run(app.scranton_limit_check(_Req({"problem": "model_limit", "text": "Individual quota reached. Resets in 3h47m", "channel": "lumin-sotry-telling"})))
+    r = asyncio.run(app.scranton_limit_check(_Req({"problem": "model_limit", "text": text, "channel": "lumin-sotry-telling"})))
     return json.loads(r.body)
 
 
@@ -94,3 +94,59 @@ def test_other_gemini_teammates_still_move_down(monkeypatch, tmp_path):
     assert out["action"] == "switched" and out["model"] == "gemini-4-carbon-medium"
     assert overrides == [("scout", "model", "gemini-4-carbon-medium")]
     assert posted[0][0] == "scout" and posted[0][2]["metadata"] == {"auto": True}
+
+
+def test_whole_google_account_out_hands_rows_to_stand_ins(monkeypatch, tmp_path):
+    """Lu, 12-10 (A): "Individual quota reached" is the account. No moving down a Gemini model:
+    every Gemini teammate waits, its open rows go to its stand-in, the PM is told once."""
+    import mcp_bridge, scranton_board
+    app, posted, restarted, overrides = _setup(monkeypatch, tmp_path, ["gemdev"])
+    app.config["agents"].update({"dev": {"command": "claude"}, "research": {"command": "claude"}})
+    app.config["team"]["model_limit"]["stand_in"] = {"gemdev": "dev", "scout": "research"}
+    monkeypatch.setattr(app, "room_settings", {"channels": ["general", "dm-pm", "ai-pet"]})
+    board = scranton_board.Board(tmp_path / "board.json")
+    board.upsert("ai-pet", "pm", ask="喂食动画", who="gemdev", state="doing")
+    board.upsert("ai-pet", "pm", ask="竞品", who="scout", state="todo")
+    board.upsert("ai-pet", "pm", ask="上线了", who="gemdev", state="live")
+    monkeypatch.setattr(mcp_bridge, "BOARD", board)
+    out = _check(app, "scout", "⚠ Individual quota reached. Please upgrade your subscription. Resets in 167h43m18s.")
+    assert out == {"action": "switched", "held": True}
+    assert overrides == [] and restarted == []
+    rows = {r["ask"]: r for r in board.rows("ai-pet")}
+    assert rows["喂食动画"]["who"] == "dev" and rows["竞品"]["who"] == "research"
+    assert rows["上线了"]["who"] == "gemdev"                      # finished rows stay where they were
+    to_room = [p for p in posted if p[2].get("channel") == "ai-pet"]
+    to_pm = [p for p in posted if p[2].get("channel") == "dm-pm"]
+    assert len(to_room) == 1 and "@dev" in to_room[0][1] and "@research" in to_room[0][1]
+    assert len(to_pm) == 1 and "gemdev → dev" in to_pm[0][1] and "scout → research" in to_pm[0][1]
+    fb = json.loads((tmp_path / "fb.json").read_text())
+    assert fb["gemdev"]["account"] and fb["scout"]["stand_in"] == "research"
+    # Another Gemini teammate reports the same thing: nothing new is said.
+    _check(app, "gemdev", "Individual quota reached. Resets in 160h")
+    assert len(posted) == 2
+    # An @ to it now tells the sender who stands in.
+    monkeypatch.setattr(mcp_bridge, "__file__", str(tmp_path / "x" / "mcp_bridge.py"))
+    (tmp_path / "x" / "data").mkdir(parents=True)
+    (tmp_path / "x" / "data" / "model_fallback.json").write_text(json.dumps(fb))
+    assert "@dev instead" in mcp_bridge._account_out_hint("@gemdev 做行 3")
+    assert mcp_bridge._account_out_hint("@dev 做行 3") == ""
+    # After the reset both start again.
+    back = asyncio.run(app._sc_model_back_once(now=time.time() + 8 * 86400))
+    assert sorted(back) == ["gemdev", "scout"]
+
+
+def test_a_wait_of_days_set_earlier_is_handed_over_too(monkeypatch, tmp_path):
+    import mcp_bridge, scranton_board
+    app, posted, restarted, overrides = _setup(monkeypatch, tmp_path, ["gemdev"])
+    app.config["agents"]["dev"] = {"command": "claude"}
+    app.config["team"]["model_limit"]["stand_in"] = {"gemdev": "dev"}
+    monkeypatch.setattr(app, "room_settings", {"channels": ["general", "dm-pm"]})
+    monkeypatch.setattr(mcp_bridge, "BOARD", scranton_board.Board(tmp_path / "board.json"))
+    now = time.time()
+    (tmp_path / "fb.json").write_text(json.dumps({"gemdev": {"from": "m", "to": "m", "held": True, "since": now, "until": now + 6 * 86400}}))
+    asyncio.run(app._sc_model_back_once(now=now + 60))
+    fb = json.loads((tmp_path / "fb.json").read_text())
+    assert fb["gemdev"]["account"] and fb["gemdev"]["stand_in"] == "dev"
+    assert any("gemdev → dev" in p[1] for p in posted)
+    asyncio.run(app._sc_model_back_once(now=now + 120))
+    assert sum("gemdev → dev" in p[1] for p in posted) == 1

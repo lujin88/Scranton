@@ -121,6 +121,75 @@ def _limit_log(base: str, problem: str, usage: dict | None, verdict: str, screen
         pass
 
 
+# ---------------------------------------------------------------- the whole Google account is out (Lu, 12-10, A)
+# "Individual quota reached … Resets in 167h" is the Google account's quota, shared by every Gemini
+# teammate: moving to another Gemini model doesn't help (12-10: motionintern went Argon → Carbon and
+# stopped again; 25 such stops since 11-11). Their rows go to a Claude/ChatGPT stand-in until it resets.
+_ACCOUNT_OUT_RX = _re.compile(r"Individual quota reached", _re.I)
+
+
+def _stand_in(base: str) -> str:
+    A = _app()
+    cfg = (((A.config or {}).get("team") or {}).get("model_limit") or {})
+    si = str((cfg.get("stand_in") or {}).get(base) or "").lower()
+    return si if si and si != base and si in (A.config or {}).get("agents", {}) else ""
+
+
+def _account_out(name: str, now: float | None = None) -> dict | None:
+    """The record while `name` waits for its account to reset (with its stand-in), else None."""
+    now = time.time() if now is None else now
+    r = (_model_fb_load().get(name) or {})
+    return r if r.get("account") and now < float(r.get("until") or 0) else None
+
+
+async def _sc_account_handover(provider: str, until: float, channel: str) -> list[tuple[str, str]]:
+    """Every teammate on this provider waits for the reset; its open rows move to its stand-in.
+    Says it once: to each stand-in where the rows are, and one line to the project manager."""
+    A = _app()
+    import mcp_bridge
+    now = time.time()
+    d = _model_fb_load()
+    moved: list[tuple[str, str]] = []
+    for name in list((A.config or {}).get("agents", {})):
+        if _current_model(name)[0] != provider or _account_out(name, now):
+            continue
+        si = _stand_in(name)
+        d[name] = {"from": (d.get(name) or {}).get("from") or _current_model(name)[1], "to": _current_model(name)[1],
+                   "held": True, "account": True, "stand_in": si, "since": now, "until": float(until)}
+        if (d.get(name) or {}).get("from") and d[name]["from"] != d[name]["to"]:
+            _sc_team.set_override(name, "model", d[name]["from"], A.config)   # back to its own model for the reset
+        moved.append((name, si))
+    if not moved:
+        return []
+    _model_fb_save(d)
+    when = time.strftime("%m-%d %H:%M", time.localtime(float(until)))
+    board = mcp_bridge.BOARD
+    per_channel: dict[str, list[str]] = {}
+    if board is not None:
+        with board.lock:
+            for ch, rows in board.data.items():
+                for r in rows:
+                    for name, si in moved:
+                        if si and str(r.get("who") or "").lower() == name and r.get("state") not in ("live",):
+                            r["who"] = si
+                            r["note"] = (f"{name} 的 Google 额度用完（约 {when} 恢复），{si} 接手。" + str(r.get("note") or ""))[:200]
+                            r["at"] = now
+                            per_channel.setdefault(ch, []).append(
+                                f"@{si} 行 {r.get('id')}「{str(r.get('ask') or '')[:40]}」原来是 {name} 的")
+            board._save()
+    for ch, lines in per_channel.items():
+        A.store.add("Scranton", f"Gemini 账号的额度用完了，约 {when} 恢复，这之前下面的行交给你们接着做。先看原来那位已经做的"
+                                f"（分支、PR、帖子），在上面继续，不从头做：\n" + "\n".join(lines), channel=ch)
+    lead = str(((A.config or {}).get("team") or {}).get("lead") or "pm")
+    pairs = "，".join(f"{n} → {s}" if s else f"{n}（没有替补）" for n, s in moved)
+    A.store.add("Scranton", f"@{lead} Lu 的 Google 账号 Gemini 额度用完了，约 {when} 恢复（换 Gemini 别的模型也没用，是整个账号的额度）。"
+                            f"这之前新活改派：{pairs}。手上的行已经转过去了。恢复后 Scranton 会让他们回来，转出去的行不用转回。"
+                            f"Lu 要的：每日总结里只提一次这句「Gemini 额度 {when} 恢复」，不用每次催。",
+                channel=f"dm-{lead}" if f"dm-{lead}" in A.room_settings.get("channels", []) else channel)
+    await A.broadcast_team_changed()
+    return moved
+
+
 @router.post("/api/scranton/limit-check")
 async def scranton_limit_check(request: Request):
     A = _app()
@@ -166,6 +235,12 @@ async def scranton_limit_check(request: Request):
             (A._sc_qa().approved.get(provider) or {}).get("mode") == "move":
         if await A._sc_qa_move_if_planned(base, provider, place["channel"]):
             return JSONResponse({"action": "switched"})
+    # 1c. The Google account itself is out: every Gemini teammate waits, its rows go to a stand-in.
+    if problem in ("model_limit", "limit") and _ACCOUNT_OUT_RX.search(screen) and not _sc_keys.on_api(base):
+        until = _sc_quota.reset_from_text(screen) or (time.time() + 7 * 86400)
+        if not _account_out(base):
+            await A._sc_account_handover(provider, float(until), place["channel"])
+        return JSONResponse({"action": "switched", "held": True})
     # 2. Only this model is out: same plan, another model.
     if fb and fb != model and base in (A.config or {}).get("agents", {}):
         until = _sc_quota.reset_from_text(screen) or (usage or {}).get("resets") or (time.time() + 5 * 3600)
@@ -211,6 +286,13 @@ async def _sc_model_back_once(now: float | None = None) -> list[str]:
     A = _app()
     now = time.time() if now is None else now
     d, back = A._model_fb_load(), []
+    # A wait of days is the account's weekly quota, not one model's (set before 12-10, or its
+    # teammate reported once and won't again): hand over the same way.
+    for name, r in list(d.items()):
+        if not r.get("account") and float(r.get("until") or 0) - float(r.get("since") or now) > 3 * 86400 \
+                and now < float(r.get("until") or 0) and name in (A.config or {}).get("agents", {}):
+            await A._sc_account_handover(A._current_model(name)[0], float(r["until"]), "general")
+            d = A._model_fb_load()
     for name, r in list(d.items()):
         if now < float(r.get("until") or 0):
             continue

@@ -110,6 +110,9 @@ final = "qa"
 # the next model down. Teammates listed here write code that goes into a PR: they wait for the
 # reset instead, and the project manager is told once so the row can be handed to someone else.
 hold = ["gemdev"]
+# Lu, 12-10 (A): "Individual quota reached" is the whole Google account. Every Gemini teammate then
+# waits for the reset and its open rows go to this stand-in (Claude or ChatGPT) instead.
+stand_in = { gemdev = "dev", visintern = "visual2", motionintern = "motion", scout = "research" }
 
 [team.low_priority]
 # Projects Lu runs on the cheaper plan (Lu, 2026-11-26). The work goes to the Gemini teammates
