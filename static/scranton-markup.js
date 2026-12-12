@@ -301,11 +301,15 @@
                 const atts = [att];
                 let text;
                 if (mf) {
-                    atts.push(await window.uploadAttachment(mf));
+                    const ma = await window.uploadAttachment(mf);
+                    atts.push(ma);
                     const name = decodeURIComponent(String(src).split('?')[0].split('/').pop() || '');
+                    const maskName = String((ma && ma.url) || '').split('?')[0].split('/').pop();
+                    // Lu, 12-12 (A): the area she painted is a real mask for Nano Banana 3, which then
+                    // changes only the white part instead of guessing from words.
                     text = `${to ? `@${to} ` : ''}修图：${note || '按涂的地方改'}\n`
-                        + `原图：${name}（这条 thread 里的那张）。第 1 张是我涂过的预览，第 2 张是遮罩：白色是要改的地方，黑色的地方保持原样、一个像素都不要动。`
-                        + `用你的出图/改图工具做，结果发在这个 thread 里。`;
+                        + `原图：~/Scranton/uploads/${name}\n遮罩：~/Scranton/uploads/${maskName}（白色 = 要改，黑色 = 一个像素都不要动）\n`
+                        + `用 make_image：from_images = 原图，mask = 遮罩，continue_from = 原图，尺寸和原图一样。结果和「原图｜新图」并排发在这个 thread 里。`;
                 } else {
                     text = `${to ? `@${to} ` : ''}${note || 'See the marked-up picture.'}`;
                 }
