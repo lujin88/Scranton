@@ -13,6 +13,7 @@ PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode()
 
 @pytest.fixture
 def here(tmp_path, monkeypatch):
+    monkeypatch.setattr(im, "CHAIN_FILE", tmp_path / "chain.json")
     monkeypatch.setattr(im, "KEY_FILE", tmp_path / "keys" / "google-image")
     monkeypatch.setattr(im, "SETTINGS_FILE", tmp_path / "image-gen.json")
     monkeypatch.setattr(im, "LEDGER", tmp_path / "image-spend.jsonl")
@@ -62,14 +63,13 @@ def test_makes_picture_sends_key_in_header_and_counts(here, monkeypatch):
     sent = _fake(monkeypatch, [OK])
     ref = here / "ref.png"
     ref.write_bytes(b"\x89PNG....")
-    r = im.make("visual", "只把标题改成 AI Teams，其他不动", [str(ref)], size="2K", aspect="16:9", background="transparent", name="row90 v3")
+    r = im.make("visual", "只把标题改成 AI Teams，其他不动", [str(ref)], size="2K", aspect="16:9", name="row90 v3")
     assert r["ok"] and r["usd"] == im.PRICE["2K"]
     assert open(r["path"], "rb").read().startswith(b"\x89PNG")
     req = sent[0]
     assert KEY not in req["url"] and req["headers"].get("X-goog-api-key") == KEY
     assert "gemini-nano-banana-3" in req["url"]
-    cfg = req["body"]["generationConfig"]["imageConfig"]
-    assert cfg == {"imageSize": "2K", "aspectRatio": "16:9", "background": "transparent"}
+    assert req["body"]["generationConfig"]["imageConfig"] == {"imageSize": "2K", "aspectRatio": "16:9"}
     assert len(req["body"]["contents"][0]["parts"]) == 2
     assert im.spent() == pytest.approx(im.PRICE["2K"])
     assert im.summary()["today_images"] == 1
@@ -103,19 +103,20 @@ def test_unknown_field_tries_v1beta_then_words(here, monkeypatch):
     """Live 12-11: v1 refused imageConfig.background."""
     im.set_key(KEY)
     bad = (400, {"error": {"message": 'Invalid JSON payload received. Unknown name "background" at \'generation_config.image_config\': Cannot find field.'}})
-    sent = _fake(monkeypatch, [bad, bad, OK])
+    sent = _fake(monkeypatch, [bad, bad, bad, OK])     # interactions, v1, v1beta, then in words
     r = im.make("visual", "cut out the laptop", background="transparent")
-    assert r["ok"] and "/v1beta/" in sent[1]["url"] and "/v1beta/" in sent[2]["url"]
-    assert "background" not in sent[2]["body"]["generationConfig"]["imageConfig"]
-    assert "transparent background" in sent[2]["body"]["contents"][0]["parts"][0]["text"]
+    assert r["ok"] and sent[0]["url"].endswith("/interactions") and "/v1beta/" in sent[3]["url"]
+    assert "background" not in sent[3]["body"]["generationConfig"]["imageConfig"]
+    assert "transparent background" in sent[3]["body"]["contents"][0]["parts"][0]["text"]
     assert im.spent() == pytest.approx(im.PRICE["1K"])
 
 
 def test_v1beta_alone_fixes_it(here, monkeypatch):
     im.set_key(KEY)
-    sent = _fake(monkeypatch, [(400, {"error": {"message": 'Unknown name "background"'}}), OK])
+    bad = (400, {"error": {"message": 'Unknown name "background"'}})
+    sent = _fake(monkeypatch, [bad, bad, OK])
     assert im.make("visual", "a", background="transparent")["ok"]
-    assert sent[1]["body"]["generationConfig"]["imageConfig"]["background"] == "transparent"
+    assert sent[2]["body"]["generationConfig"]["imageConfig"]["background"] == "transparent"
 
 
 def test_only_picture_makers_and_checks_inputs(here, monkeypatch):
@@ -148,3 +149,59 @@ def test_used_up_prepaid_credit_says_so(here, monkeypatch):
     im.set_key(KEY)
     _fake(monkeypatch, [(429, {"error": {"message": "Your prepayment credits are depleted. Please go to AI Studio"}})])
     assert "prepaid Google credit is used up" in im.make("visual", "a")["error"]
+
+
+IOK = (200, {"id": "int_1", "outputs": [{"type": "text", "text": "done"}, {"type": "image", "mime_type": "image/png", "data": PNG}]})
+
+
+def test_transparent_goes_to_interactions(here, monkeypatch):
+    im.set_key(KEY)
+    sent = _fake(monkeypatch, [IOK])
+    r = im.make("visual", "cut out the laptop", background="transparent", size="2K")
+    assert r["ok"] and sent[0]["url"].endswith("/v1beta/interactions")
+    assert sent[0]["headers"].get("Api-revision") == "2026-05-20"
+    assert sent[0]["body"]["response_format"] == {"type": "image", "mime_type": "image/png", "image_size": "2K", "background": "transparent"}
+
+
+def test_mask_edit_sends_base_then_mask(here, monkeypatch):
+    im.set_key(KEY)
+    base, mask, ref = here / "base.png", here / "mask.png", here / "ref.png"
+    for f, b in ((base, b"\x89PNGbase"), (mask, b"\x89PNGmask"), (ref, b"\x89PNGref")):
+        f.write_bytes(b)
+    sent = _fake(monkeypatch, [IOK])
+    r = im.make("visual", "make her shorter", [str(base), str(ref)], mask=str(mask))
+    assert r["ok"]
+    parts = sent[0]["body"]["input"]
+    assert [p.get("annotations", [{}])[0].get("reference_type") for p in parts[1:]] == ["base_image", "mask", None]
+    assert "previous_interaction_id" not in sent[0]["body"]
+    assert "A mask needs" in im.make("visual", "x", mask=str(mask))["error"]
+
+
+def test_continue_from_remembers_the_turn_and_falls_back(here, monkeypatch):
+    im.set_key(KEY)
+    sent = _fake(monkeypatch, [IOK])
+    first = im.make("visual", "a hero picture", background="transparent")
+    # Lu's chat copy of the same picture has another path but the same bytes
+    copy = here / "copy.png"
+    copy.write_bytes(open(first["path"], "rb").read())
+    sent2 = _fake(monkeypatch, [IOK])
+    assert im.make("visual", "only the title: Scranton", continue_from=str(copy))["ok"]
+    assert sent2[0]["body"]["previous_interaction_id"] == "int_1"
+    assert len([p for p in sent2[0]["body"]["input"] if p["type"] == "image"]) == 0
+    # Google forgot that turn: the picture itself is sent instead
+    sent3 = _fake(monkeypatch, [(404, {"error": {"message": "Interaction not found"}}), IOK])
+    r3 = im.make("visual", "again", continue_from=str(copy))
+    assert r3["ok"], r3
+    assert "previous_interaction_id" not in sent3[1]["body"]
+    assert sent3[1]["body"]["input"][1]["type"] == "image"
+
+
+def test_our_own_input_is_never_taken_as_output(here, monkeypatch):
+    im.set_key(KEY)
+    base = here / "b.png"
+    base.write_bytes(base64.b64decode(PNG))
+    echo = (200, {"id": "x", "input": [{"type": "image", "data": PNG}], "steps": [{"type": "user_input", "content": [{"type": "image", "data": "QUJD"}]}],
+                  "outputs": [{"type": "image", "data": base64.b64encode(b"new").decode()}]})
+    _fake(monkeypatch, [echo])
+    r = im.make("visual", "x", [str(base)], background="transparent")
+    assert r["ok"] and len(r["paths"]) == 1 and open(r["path"], "rb").read() == b"new"

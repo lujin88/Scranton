@@ -1807,7 +1807,8 @@ def chat_lessons(sender: str, action: str = "list", channel: str = "", lessons: 
 
 
 async def make_image(sender: str, prompt: str, from_images: str = "", size: str = "1K", aspect: str = "",
-                     background: str = "auto", name: str = "", ctx: Context | None = None) -> str:
+                     background: str = "auto", name: str = "", mask: str = "", continue_from: str = "",
+                     ctx: Context | None = None) -> str:
     """Make or change a picture with Google's Nano Banana 3 (pay per picture, from Lu's key; Lu, 12-10).
     For the picture makers. This is the tool for pictures: no Python/PIL drawing passed off as a made picture.
 
@@ -1819,6 +1820,11 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
     aspect:      e.g. 16:9, 4:5, 1:1 (empty = like the first picture, or square).
     background:  auto, opaque or transparent (transparent PNG for cut-outs and layers).
     name:        a short file name, e.g. "row90-hero-v3".
+    mask:        a black-and-white PNG the size of the picture: white = change, black = keep exactly.
+                 Lu draws these in Scranton ("Edit" on a picture). The picture goes first in from_images
+                 (or in continue_from).
+    continue_from: a picture this tool made earlier (or that Lu sent from one): the edit continues from
+                 that turn, so Google remembers it instead of starting over. Use it for every next version.
     Layers: put the picture in from_images and ask in prompt, naming each layer, e.g. "Split into
     layers: 1 background (fill in what is behind), 2 the girl, 3 the title text. Keep every pixel."
     You get 3–6 full-canvas PNGs back (paths, in order; each is billed). Change one layer by sending
@@ -1831,7 +1837,8 @@ async def make_image(sender: str, prompt: str, from_images: str = "", size: str 
     import anyio
     import scranton_image
     inputs = [p for p in str(from_images or "").splitlines() if p.strip()]
-    r = await anyio.to_thread.run_sync(lambda: scranton_image.make(sender, prompt, inputs, size, aspect, background, name))
+    r = await anyio.to_thread.run_sync(lambda: scranton_image.make(sender, prompt, inputs, size, aspect, background, name,
+                                                                   mask, continue_from))
     if not r.get("ok"):
         return "Error: " + str(r.get("error") or "no picture")
     return json.dumps({"path": r["path"], "paths": r.get("paths") or [r["path"]], "cost_usd": r["usd"], "today_usd": r["today_usd"], "left_today_usd": r["left_usd"],
