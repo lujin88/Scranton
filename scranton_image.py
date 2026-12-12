@@ -63,7 +63,7 @@ def set_key(key: str) -> str:
             pass
         return ""
     if not _KEY_RX.match(key):
-        return "That doesn't look like a Google API key (copy it from AI Studio → Get API key; it usually starts with AIza)."
+        return "That doesn't look like a Google API key (copy it from AI Studio → API keys → Copy key)."
     KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(KEY_FILE.parent, 0o700)
     tmp = KEY_FILE.with_suffix(".tmp")
