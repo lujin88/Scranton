@@ -218,10 +218,25 @@ def _address_owner(text: str) -> str:
 
 # A file's own name says it holds a secret: .env*, token.txt, github-token, auth.json, credentials, *.pem.
 # "design-tokens.md" or "auth-flow.md" are documents and go through.
+# google-image / anthropic / openai are Scranton's own key files (data/keys/, no extension): the
+# name patterns above miss them, so a teammate's chat_send(file_path=...) used to copy the live key.
 _SECRET_NAME = _re_mod.compile(
     r"^\.env(\..*)?$|^(auth|token|tokens|secret|secrets|credentials?|passwords?|id_rsa|id_ed25519|"
-    r"api[-_]?keys?)(\.[a-z0-9]+)?$|[-_](token|secret|api[-_]?key|password)(\.[a-z0-9]+)?$|"
+    r"api[-_]?keys?|google-image|anthropic|openai)(\.[a-z0-9]+)?$|"
+    r"[-_](token|secret|api[-_]?key|password)(\.[a-z0-9]+)?$|"
     r"\.(pem|key|p12|pfx|keychain)$", _re_mod.I)
+_KEYS_DIR = Path(__file__).parent / "data" / "keys"
+
+
+def _is_secret_file(src: Path) -> bool:
+    """True for a named secret, a well-known secret folder, or anything under Scranton's data/keys."""
+    if _SECRET_NAME.search(src.name) or any(part in (".ssh", ".gnupg", ".aws") for part in src.parts):
+        return True
+    try:
+        real, keys = src.resolve(), _KEYS_DIR.resolve()
+        return real == keys or keys in real.parents
+    except OSError:
+        return True
 
 
 def _files_to_attach(file_path: str):
@@ -238,7 +253,7 @@ def _files_to_attach(file_path: str):
             return [], f"{one} is a folder: zip it first (zip -r out.zip folder) and send the zip."
         if not src.is_file():
             return [], f"File not found: {one}"
-        if _SECRET_NAME.search(src.name) or any(part in (".ssh", ".gnupg", ".aws") for part in src.parts):
+        if _is_secret_file(src):
             return [], f"Not sent: {src.name} looks like a secret (keys, tokens, .env). Those stay on the Mac mini."
         if src.stat().st_size > cap_mb * 1024 * 1024:
             return [], f"{src.name} is over {cap_mb:g} MB: zip or split it."
