@@ -415,7 +415,6 @@ def chat_send(
     if image_path:
         import shutil
         import uuid
-        from pathlib import Path
         # Several pictures in one message (Lu, 11-18): one path per line. Up to 6, checked before
         # any is copied, so a wrong path sends nothing instead of half the set.
         paths = [p.strip() for p in str(image_path).splitlines() if p.strip()][:6]
