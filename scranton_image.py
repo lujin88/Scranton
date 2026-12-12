@@ -230,8 +230,19 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
             "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": img_cfg}}
     url = API.format(model=MODEL)
     code, data, err = _post(url, key, body)
-    if code == 400 and "imageConfig" in err:
-        # Google's newer docs write the same settings as responseFormat.image
+    # 12-11/12 live: v1 answers 'Unknown name "background" at generation_config.image_config'. The
+    # newer fields are on v1beta first; if that refuses too, ask for it in words (the model honours
+    # "transparent background") so a cut-out never fails just because of one field.
+    if code == 400 and "Unknown name" in err:
+        url = url.replace("/v1/", "/v1beta/")
+        code, data, err = _post(url, key, body)
+    if code == 400 and "Unknown name" in err and "background" in img_cfg:
+        bg = img_cfg.pop("background")
+        body["generationConfig"]["imageConfig"] = img_cfg
+        parts[0]["text"] = prompt + (" Output a PNG with a fully transparent background (alpha), no backdrop."
+                                     if bg == "transparent" else " Use a solid, opaque background.")
+        code, data, err = _post(url, key, body)
+    if code == 400 and "Unknown name" in err:
         body["generationConfig"].pop("imageConfig", None)
         body["generationConfig"]["responseFormat"] = {"image": img_cfg}
         code, data, err = _post(url, key, body)
@@ -252,6 +263,8 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
                      "error": (err or "no picture")[:200]})
         if code in (401, 403):
             return {"ok": False, "error": f"Google refused the key ({code}). Tell @pm once: Lu checks the key in AI Studio. Don't retry."}
+        if "credits are depleted" in err or "prepayment" in err.lower():
+            return {"ok": False, "error": "Lu's prepaid Google credit is used up. Tell @pm once (Lu tops it up in AI Studio → Billing); don't retry or switch tools."}
         if code == 429:
             return {"ok": False, "error": "Google says too many pictures right now (429). Stop and tell @pm once; don't retry in a loop."}
         if code == 0:

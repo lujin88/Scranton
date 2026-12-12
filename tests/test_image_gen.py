@@ -99,11 +99,23 @@ def test_bad_key_and_429_say_stop(here, monkeypatch):
     assert "don't retry" in im.make("visual", "a")["error"]
 
 
-def test_falls_back_to_response_format(here, monkeypatch):
+def test_unknown_field_tries_v1beta_then_words(here, monkeypatch):
+    """Live 12-11: v1 refused imageConfig.background."""
     im.set_key(KEY)
-    sent = _fake(monkeypatch, [(400, {"error": {"message": "Unknown name \"imageConfig\""}}), OK])
-    assert im.make("visual", "a", aspect="1:1")["ok"]
-    assert sent[1]["body"]["generationConfig"]["responseFormat"] == {"image": {"imageSize": "1K", "aspectRatio": "1:1"}}
+    bad = (400, {"error": {"message": 'Invalid JSON payload received. Unknown name "background" at \'generation_config.image_config\': Cannot find field.'}})
+    sent = _fake(monkeypatch, [bad, bad, OK])
+    r = im.make("visual", "cut out the laptop", background="transparent")
+    assert r["ok"] and "/v1beta/" in sent[1]["url"] and "/v1beta/" in sent[2]["url"]
+    assert "background" not in sent[2]["body"]["generationConfig"]["imageConfig"]
+    assert "transparent background" in sent[2]["body"]["contents"][0]["parts"][0]["text"]
+    assert im.spent() == pytest.approx(im.PRICE["1K"])
+
+
+def test_v1beta_alone_fixes_it(here, monkeypatch):
+    im.set_key(KEY)
+    sent = _fake(monkeypatch, [(400, {"error": {"message": 'Unknown name "background"'}}), OK])
+    assert im.make("visual", "a", background="transparent")["ok"]
+    assert sent[1]["body"]["generationConfig"]["imageConfig"]["background"] == "transparent"
 
 
 def test_only_picture_makers_and_checks_inputs(here, monkeypatch):
@@ -130,3 +142,9 @@ def test_layer_split_keeps_every_picture_and_bills_each(here, monkeypatch):
     r = im.make("visual", "Split into layers: background, girl, title", name="row8")
     assert r["ok"] and len(r["paths"]) == 4 and r["paths"][0].endswith("-layer1.png")
     assert r["usd"] == pytest.approx(4 * im.PRICE["1K"]) and im.spent() == pytest.approx(4 * im.PRICE["1K"])
+
+
+def test_used_up_prepaid_credit_says_so(here, monkeypatch):
+    im.set_key(KEY)
+    _fake(monkeypatch, [(429, {"error": {"message": "Your prepayment credits are depleted. Please go to AI Studio"}})])
+    assert "prepaid Google credit is used up" in im.make("visual", "a")["error"]
