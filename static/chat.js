@@ -2287,6 +2287,7 @@ const SLASH_COMMANDS = [
     { cmd: '/visual', desc: 'Visual brief', broadcast: false, hidden: true },
     { cmd: '/动效', desc: 'Motion brief: start and end frame, how it moves, which version to build on (⌥⇧M)', broadcast: false },
     { cmd: '/motion', desc: 'Motion brief', broadcast: false, hidden: true },
+    { cmd: '/调动效', desc: 'Tune motion by hand: drag duration and easing, add the numbers to this project\'s 定稿卡', broadcast: false },
     { cmd: '/接回', desc: 'Catch me up here: what happened since my last message and what needs me (automatic after 2 h away)', broadcast: false },
     { cmd: '/continue', desc: 'Resume after loop guard pauses', broadcast: false },
     { cmd: '/clear', desc: 'Clear messages in current channel', broadcast: false },
@@ -2334,6 +2335,13 @@ async function insertMotionBrief() {
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 window.scInsertMotionBrief = insertMotionBrief;
+// Lu, 12-11 (B): "快一点" round after round → drag it yourself, the numbers go on the 定稿卡.
+function openMotionTune(text) {
+    const row = (String(text || '').match(/(?:行\s*)?(\d{1,3})/) || [])[1] || '';
+    const input = document.getElementById('input');
+    if (input) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); }
+    window.open(`/static/motion-tune.html?channel=${encodeURIComponent(window.activeChannel || 'general')}${row ? '&row=' + row : ''}`, '_blank');
+}
 document.addEventListener('keydown', (e) => {
     if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyM') { e.preventDefault(); insertMotionBrief(); }
 });
@@ -2711,6 +2719,7 @@ function sendMessage() {
     let skipMentions = false;
     if (/^\/(视觉|visual)(\s|$)/i.test(text)) { insertVisualBrief(); return; }   // fills the box, sends nothing
     if (/^\/(动效|motion)(\s|$)/i.test(text)) { insertMotionBrief(); return; }
+    if (/^\/调动效(\s|$)/.test(text)) { openMotionTune(text); return; }
     if (text.startsWith('/')) {
         const cmdWord = text.split(/\s/)[0].toLowerCase();
         const matchedCmd = SLASH_COMMANDS.find(c => c.cmd.startsWith(cmdWord) || cmdWord.startsWith(c.cmd.split(/\s/)[0]));
