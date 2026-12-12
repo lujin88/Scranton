@@ -224,6 +224,20 @@ _SECRET_NAME = _re_mod.compile(
     r"\.(pem|key|p12|pfx|keychain)$", _re_mod.I)
 
 
+def _picture_backwards(sender: str, channel: str, paths: list, upload_dir) -> str:
+    """Lu, 12-12: pictures she turned down came back, and the same picture was posted twice."""
+    try:
+        import scranton_versions
+        if store is None:
+            return ""
+        with store._lock:
+            msgs = list(store._messages[-8000:])
+        return scranton_versions.check(sender, channel or "general", [os.path.expanduser(p) for p in paths], msgs,
+                                       _owner_name(), Path(upload_dir))
+    except Exception:
+        return ""
+
+
 def _files_to_attach(file_path: str):
     """Lu, 12-04: from her laptop or phone she wants to take a file a teammate made on the Mac mini and give
     it to another assistant. Teammates could only post pictures; now any file, copied into uploads/ like
@@ -416,6 +430,9 @@ def chat_send(
             raw_dir = config["images"].get("upload_dir", raw_dir)
         upload_dir = Path(raw_dir)
         upload_dir.mkdir(parents=True, exist_ok=True)
+        stop = _picture_backwards(sender, channel, paths, upload_dir)
+        if stop:
+            return stop
         for one in paths:
             src = Path(os.path.expanduser(one))
             filename = f"{uuid.uuid4().hex[:8]}{src.suffix}"
@@ -423,6 +440,10 @@ def chat_send(
             attachments.append({"name": src.name, "url": f"/uploads/{filename}"})
 
     if file_path:
+        stop = _picture_backwards(sender, channel, [p.strip() for p in str(file_path).splitlines() if p.strip()],
+                                  Path((config or {}).get("images", {}).get("upload_dir", "./uploads")))
+        if stop:
+            return stop
         files, why = _files_to_attach(file_path)
         if why:
             return why
