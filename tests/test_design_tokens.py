@@ -10,8 +10,8 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 CSS = (STATIC / "design-system.css").read_text("utf-8")
 
 # What was already there on 2026-11-19. Lower these when you remove one; never raise them.
-RAW_FONT_SIZES = 20      # pixel sizes outside the tokens (16px on phones, a few display numbers)
-HEAVY_WEIGHTS = 2        # font-weight 700 (the avatar initial, the toast link)
+RAW_FONT_SIZES = 10      # pixel sizes outside the tokens (16px on phones, a few display numbers)
+HEAVY_WEIGHTS = 1        # font-weight 700 (the avatar initial, the toast link)
 OUTLINED_BUTTONS = 0     # a button rule with its own "border: 1px solid"
 
 

@@ -31,7 +31,7 @@
     width: 22px;
     height: 22px;
     border-radius: var(--sb-card-radius);
-    font-size: 16px;
+    font-size: var(--ds-fs-lg);
     line-height: 1;
     padding: 0 0 1px 0;
     cursor: pointer;
@@ -180,7 +180,7 @@
 
 .job-unread-dot {
     font-size: var(--ds-fs-xs);
-    font-weight: 700;
+    font-weight: 600;
     min-width: 16px;
     height: 16px;
     border-radius: var(--radius-lg);
@@ -382,7 +382,7 @@ body.archive-no-select * {
 
 .sb-ghost-title::before {
     content: '+';
-    font-size: 16px;
+    font-size: var(--ds-fs-lg);
     font-weight: 400;
     color: var(--accent);
 }
@@ -410,7 +410,7 @@ body.archive-no-select * {
     background: none;
     border: none;
     color: var(--text-dim);
-    font-size: 14px;
+    font-size: var(--ds-fs-md);
     cursor: pointer;
     width: 24px;
     min-width: 24px;
@@ -429,12 +429,12 @@ body.archive-no-select * {
     order: 3;
     flex: 0 0 100%;
     width: 100%;
-    font-size: 13px;
+    font-size: var(--ds-fs-sm);
     font-weight: 600;
     color: var(--text);
     overflow-wrap: break-word;
     word-break: break-word;
-    line-height: 1.3;
+    line-height: var(--ds-lh-sm);
     cursor: text;
     border-radius: var(--radius-sm);
     padding: 2px 4px;
@@ -445,7 +445,7 @@ body.archive-no-select * {
 .job-title-input {
     width: 100%;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--ds-fs-sm);
     font-weight: 600;
     color: var(--text);
     background: var(--white-08);
@@ -510,8 +510,8 @@ body.archive-no-select * {
 .job-brief-card {
     padding: 10px 12px;
     margin: 0;
-    font-size: 12px;
-    line-height: 1.5;
+    font-size: var(--ds-fs-xs);
+    line-height: var(--ds-lh-xs);
     color: rgba(255, 255, 255, 0.75);
     border-left: 3px solid rgba(168, 85, 247, 0.5);
     background: rgba(168, 85, 247, 0.06);
@@ -558,7 +558,7 @@ body.archive-no-select * {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: var(--ds-fs-xs);
     position: relative;
 }
 
@@ -667,8 +667,8 @@ body.archive-no-select * {
 }
 
 .job-msg-text {
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: var(--ds-fs-sm);
+    line-height: var(--ds-lh-sm);
     color: var(--text);
     min-width: 0;
     word-break: break-word;
@@ -718,7 +718,7 @@ body.archive-no-select * {
 
 .suggestion-pill {
     font-size: var(--ds-fs-xs);
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     background: var(--accent-hover);
@@ -832,7 +832,7 @@ body.archive-no-select * {
     align-items: center;
     justify-content: center;
     font-family: inherit;
-    font-size: 13px;
+    font-size: var(--ds-fs-sm);
     line-height: 1;
     cursor: pointer;
 }
@@ -933,7 +933,7 @@ body.archive-no-select * {
     color: var(--text);
     padding: 6px 8px;
     font-family: inherit;
-    font-size: 13px;
+    font-size: var(--ds-fs-sm);
     resize: none;
     outline: none;
     min-height: 32px;
@@ -957,7 +957,7 @@ body.archive-no-select * {
     border-radius: var(--radius-md);
     padding: 6px 12px;
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     cursor: pointer;
     flex-shrink: 0;
@@ -1008,7 +1008,7 @@ body.archive-no-select * {
 
 .job-create-actions button {
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     padding: 4px 12px;
     border-radius: var(--radius-sm);
@@ -1087,14 +1087,14 @@ body.archive-no-select * {
 }
 
 .convert-job-title {
-    font-size: 16px;
+    font-size: var(--ds-fs-lg);
     font-weight: 600;
     color: var(--text);
     margin: 0 0 4px;
 }
 
 .convert-job-subtitle {
-    font-size: 12px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
     margin: 0 0 12px;
 }
@@ -1106,8 +1106,8 @@ body.archive-no-select * {
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: 10px 14px;
-    font-size: 12px;
-    line-height: 1.5;
+    font-size: var(--ds-fs-xs);
+    line-height: var(--ds-lh-xs);
     color: rgba(255, 255, 255, 0.7);
     margin-bottom: 14px;
 }
@@ -1132,7 +1132,7 @@ body.archive-no-select * {
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--ds-fs-sm);
     font-family: inherit;
     margin-bottom: 12px;
     outline: none;
@@ -1153,7 +1153,7 @@ body.archive-no-select * {
 .convert-job-actions button {
     padding: 8px 18px;
     border-radius: var(--radius-md);
-    font-size: 13px;
+    font-size: var(--ds-fs-sm);
     font-weight: 500;
     cursor: pointer;
     border: none;
@@ -1191,8 +1191,8 @@ body.archive-no-select * {
     background: rgba(239, 68, 68, 0.08);
     border: 1px solid rgba(239, 68, 68, 0.18);
     color: var(--text);
-    font-size: 13px;
-    line-height: 1.35;
+    font-size: var(--ds-fs-sm);
+    line-height: var(--ds-lh-sm);
     word-break: break-word;
 }
 
@@ -1219,7 +1219,7 @@ body.archive-no-select * {
     border: 1px solid var(--border-subtle);
     transition: background 0.15s, border-color 0.15s;
     display: inline-block;
-    font-size: 12px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
 }
 
@@ -1245,7 +1245,7 @@ body.archive-no-select * {
     background: var(--white-03);
     border: 1px solid var(--border-subtle);
     display: inline-block;
-    font-size: 12px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
     user-select: none;
     transition: background 0.15s, border-color 0.15s;

@@ -167,3 +167,20 @@ Her own headings in the sidebar, below the ungrouped channels: `.sc-group-head` 
 **Full pages, one left and one right edge** (Activity, Report, Usage): the head icon's strokes, the lede, every card and heading, and the strokes of the close × land on the column edges (24px inside the page column). Measured 12-03 at 2x: within 1.5px.
 
 **Review 12-03, decided by Lu:** 6, 10 and 14 joined the spacing scale (`--ds-1h`, `--ds-2h`, `--ds-3h`). Every page title is 20px, Settings included. 12.5px and 13.5px are gone (→ 13 and 14). Still outside the scale and left for now: type 10, 11 (avatar initials, tags), 24 and 36 (big numbers, profile initial); radii 3, 5, 6, 9.
+
+## Type scale (12-13)
+
+| Step | Size | Line height | Use |
+|---|---|---|---|
+| `--ds-fs-xs` / `--ds-lh-xs` | 12 | 18 | meta, counts, section labels, the smallest text allowed |
+| `--ds-fs-sm` / `--ds-lh-sm` | 13 | 20 | names, secondary lines |
+| `--ds-fs-md` / `--ds-lh-md` | 14 | 20 | body of panels, sidebar rows |
+| `--ds-fs-lg` / `--ds-lh-lg` | 15 | 24 | messages |
+| `--ds-fs-xl` / `--ds-lh-xl` | 20 | 28 | dialog and page headings, big numbers |
+| `--ds-fs-2xl` / `--ds-lh-2xl` | 26 | 32 | page titles (Welcome, Report) |
+
+- Nothing under 12px. 16px only on form fields on phones (iOS zooms into smaller ones).
+- Text that sets no line height inherits body's 1.45 (not the browser's "normal").
+- Weights: 400, 500, 600. 700 only for a one-letter avatar initial.
+- Sizes drawn as pictures (#, initials, empty-state marks) are not type and keep their own size.
+- Sidebar: icon column at x=22 (18 wide), text at x=50 for every row; DM avatars 20px centred on the icon column.
