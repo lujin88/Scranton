@@ -609,7 +609,9 @@
         };
         const rules = (attn.lessons || []).flatMap((g) => g.items.filter((l) => (l.sources || []).length).map((l) => ({ l, ch: g.channel })));
         const checks = (attn.checks || []).filter((c) => !checkGone.has(c.result.id));
-        const nothing = !asks.length && !waitRows.length && !stuckMsgs.length && !stuckRows.length && !rules.length && !checks.length;
+        const merges = (attn && attn.merges) || [];
+        const mineToMerge = merges.filter((p) => p.yours).length;
+        const nothing = !asks.length && !waitRows.length && !stuckMsgs.length && !stuckRows.length && !rules.length && !checks.length && !merges.length;
         if (nothing) {
             list.insertAdjacentHTML('beforeend', `<div class="sc-empty">${ic('check-double', 28)}<h3>Nothing is waiting for you</h3><p>No question to answer and nobody stuck.</p></div>`);
         }
@@ -781,11 +783,24 @@
             tiles.innerHTML = `<button type="button" class="sc-ov-tile${actKind === 'wait' ? ' on' : ''}" data-state="waiting_lu" data-kind="wait" aria-pressed="${actKind === 'wait'}"><b>${nWait}</b><span>Needs your answer</span></button>`
                 + `<button type="button" class="sc-ov-tile${actKind === 'stuck' ? ' on' : ''}" data-state="blocked" data-kind="stuck" aria-pressed="${actKind === 'stuck'}"><b>${nStuck}</b><span>Stuck or no update</span></button>`
                 + (checks.length ? `<button type="button" class="sc-ov-tile${actKind === 'check' ? ' on' : ''}" data-kind="check" aria-pressed="${actKind === 'check'}"><b>${checks.length}</b><span>Check finished work</span></button>` : '')
-                + (rules.length ? `<button type="button" class="sc-ov-tile${actKind === 'rules' ? ' on' : ''}" data-kind="rules" aria-pressed="${actKind === 'rules'}"><b>${rules.length}</b><span>Rules: keep or drop</span></button>` : '');
+                + (rules.length ? `<button type="button" class="sc-ov-tile${actKind === 'rules' ? ' on' : ''}" data-kind="rules" aria-pressed="${actKind === 'rules'}"><b>${rules.length}</b><span>Rules: keep or drop</span></button>` : '')
+                + (merges.length ? `<button type="button" class="sc-ov-tile${actKind === 'merge' ? ' on' : ''}" data-kind="merge" aria-pressed="${actKind === 'merge'}"><b>${mineToMerge}</b><span>To merge on GitHub</span></button>` : '');
             tiles.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { actKind = actKind === b.dataset.kind ? '' : b.dataset.kind; renderInbox(); }));
             list.appendChild(tiles);
+            // Lu, 12-12: PRs to merge were scattered over messages, without links. One list, each a link.
+            if (actKind === 'merge') {
+                const box = document.createElement('div');
+                box.className = 'sc-merge-list';
+                const row = (p) => `<a class="sc-merge-row" href="${esc(p.url)}" target="_blank" rel="noopener">`
+                    + `<span class="sc-merge-t"><b>${esc(p.title)}</b><small>${esc(p.repo)} #${esc(String(p.number))}${p.what ? ' · ' + esc(p.what) : ''}</small></span>`
+                    + `<span class="sc-merge-go">Open ${ic('link', 14)}</span></a>`;
+                const mine = merges.filter((p) => p.yours), others = merges.filter((p) => !p.yours);
+                box.innerHTML = (mine.length ? `<h4>Yours to merge · ${mine.length}</h4>` + mine.map(row).join('') : '<p class="sc-merge-none">Nothing waits for your merge.</p>')
+                    + (others.length ? `<details><summary>Others open (QA merges) · ${others.length}</summary>${others.map(row).join('')}</details>` : '');
+                list.appendChild(box);
+            }
             for (const [ch, g] of proj) {
-                const only = actKind === 'rules' || actKind === 'check';
+                const only = actKind === 'rules' || actKind === 'check' || actKind === 'merge';
                 const wait = actKind === 'stuck' || only ? [] : g.wait, stuck = actKind === 'wait' || only ? [] : g.stuck;
                 if (!wait.length && !stuck.length) continue;
                 const open = actKind ? true : (openProj.has(ch) ? openProj.get(ch) : few);
@@ -833,8 +848,10 @@
     // open and every two minutes for the count).
     async function loadAttention() {
         try {
-            const r = await fetch('/api/scranton/attention', { headers: { 'X-Session-Token': window.SESSION_TOKEN } });
-            if (r.ok) { attn = await r.json(); renderInboxBadge(); if (inboxOpen() && !openRow) renderInbox(); }
+            const H = { headers: { 'X-Session-Token': window.SESSION_TOKEN } };
+            const [r, mr] = await Promise.all([fetch('/api/scranton/attention', H), fetch('/api/scranton/to-merge', H).catch(() => null)]);
+            const merges = mr && mr.ok ? ((await mr.json()).items || []) : (attn && attn.merges) || [];
+            if (r.ok) { attn = await r.json(); attn.merges = merges; renderInboxBadge(); if (inboxOpen() && !openRow) renderInbox(); }
         } catch (_) { /* offline: keep what we have */ }
     }
     setInterval(loadAttention, 120000);
