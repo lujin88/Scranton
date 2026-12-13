@@ -164,7 +164,7 @@ _settings_loaded_from = ""   # which settings.json this process read; only that 
 
 
 def _load_settings():
-    global room_settings, _settings_loaded_from
+    global _settings_loaded_from
     p = _settings_path()
     _settings_loaded_from = str(p.resolve())
     if p.exists():
@@ -2407,7 +2407,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         else:
                             # Agent proposals get a card in the timeline
                             channel = event.get("channel", "general")
-                            msg = store.add(
+                            store.add(
                                 author, f"Rule proposal: {text}",
                                 msg_type="rule_proposal",
                                 channel=channel,

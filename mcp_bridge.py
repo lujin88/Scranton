@@ -690,7 +690,6 @@ def _serialize_messages(msgs: list[dict]) -> str:
 
 def _load_cursors():
     """Load cursor state from disk (called by run.py after store init)."""
-    global _cursors
     if _CURSORS_FILE is None or not _CURSORS_FILE.exists():
         return
     try:
