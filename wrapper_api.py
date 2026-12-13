@@ -357,7 +357,7 @@ def main():
                 data=b"",
                 headers=_auth_headers(t),
             )
-            urllib.request.urlopen(req, timeout=5)
+            urllib.request.urlopen(req, timeout=5).close()
             print(f"  Deregistered {n}")
         except Exception:
             pass

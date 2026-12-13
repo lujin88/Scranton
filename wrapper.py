@@ -530,7 +530,7 @@ def _report_rule_sync(server_port: int, agent_name: str, epoch: int, token: str 
             data=body,
             headers=headers,
         )
-        urllib.request.urlopen(req, timeout=3)
+        urllib.request.urlopen(req, timeout=3).close()
     except Exception:
         pass
 
@@ -695,7 +695,7 @@ def _post(server_port: int, sender: str, token: str, channel: str, reply_to, tex
         req = urllib.request.Request(
             f"http://127.0.0.1:{server_port}/api/send", method="POST", data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})})
-        urllib.request.urlopen(req, timeout=3)
+        urllib.request.urlopen(req, timeout=3).close()
     except Exception as exc:
         print(f"  couldn't post to chat: {exc}", flush=True)
 
@@ -1643,8 +1643,8 @@ def main():
                         data=body,
                         headers=_auth_headers(current_token, include_json=True),
                     )
-                    resp = urllib.request.urlopen(req, timeout=5)
-                    resp_code = resp.getcode()
+                    with urllib.request.urlopen(req, timeout=5):
+                        pass  # close the socket every heartbeat
                     last_active = active
                     last_doing = doing
                     last_report_time = now
@@ -1706,7 +1706,7 @@ def main():
                 data=b"",
                 headers=_auth_headers(current_token),
             )
-            urllib.request.urlopen(dereg_req, timeout=5)
+            urllib.request.urlopen(dereg_req, timeout=5).close()
             print(f"  Deregistered {current_name}")
         except Exception:
             pass
