@@ -882,7 +882,7 @@ textarea.sc-mention-hl-input { position: relative; z-index: 1; background: trans
 #sc-side-tools { padding-bottom: 6px !important; }
 
 /* Channel details, Slack's layout: name, tabs, then About as one grouped card of rows */
-.sc-ch-head { padding: 18px 56px 8px 20px; }
+.sc-ch-head { padding: 16px 56px 8px 20px; }
 .sc-ch-head h2 { margin: 0; font-size: var(--ds-fs-xl); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-ch-tabs { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid rgba(var(--ink), 0.08); }
 .sc-ch-tabs button { border: 0; background: none; padding: 10px 8px; color: var(--ds-text-2); font: inherit; font-size: var(--ds-fs-md);
@@ -1007,7 +1007,7 @@ textarea.sc-mention-hl-input { position: relative; z-index: 1; background: trans
 .sc-perm-opt small { display: block; color: var(--ds-text-2); font-size: var(--ds-fs-sm); line-height: var(--ds-lh-sm); }
 .sc-perm-dot { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(var(--ink), 0.3); }
 .sc-perm-opt[aria-checked="true"] .sc-perm-dot { box-shadow: inset 0 0 0 5px var(--ds-accent); }
-.sc-perm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; color: var(--ds-text-3); font-size: var(--ds-fs-sm); }
+.sc-perm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: var(--ds-text-3); font-size: var(--ds-fs-sm); }
 .sc-older-note { text-align: center; padding: 10px 0; font-size: var(--ds-fs-xs); color: var(--ds-text-3); }
 
 /* Message box: the @'d agent's face; opens model / thinking / restart / stop (Buzz pattern) */
@@ -1042,7 +1042,7 @@ textarea.sc-mention-hl-input { position: relative; z-index: 1; background: trans
 .sc-ap-tool:hover { background: var(--ds-hover); color: var(--ds-text); }
 .sc-ap-row { display: flex; gap: 8px; margin-top: 12px; }
 .sc-ap-field { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; font-size: var(--ds-fs-xs); color: var(--ds-text-2); }
-.sc-ap-svcs { display: flex; gap: 4px; padding: 3px; border-radius: var(--ds-r-control); background: rgba(var(--ink), 0.06); }
+.sc-ap-svcs { display: flex; gap: 4px; padding: 4px; border-radius: var(--ds-r-control); background: rgba(var(--ink), 0.06); }
 .sc-ap-svc { flex: 1; height: 30px; border: 0; border-radius: calc(var(--ds-r-control) - 3px); background: none; color: var(--ds-text-2); font: inherit; font-size: var(--ds-fs-sm); cursor: pointer; }
 .sc-ap-svc:hover:not(:disabled):not(.on) { color: var(--ds-text); background: var(--ds-hover); }
 .sc-ap-svc.on { background: var(--ds-overlay); color: var(--ds-text); font-weight: 600; box-shadow: 0 0 0 1px var(--ds-line-strong), 0 1px 2px rgba(0, 0, 0, 0.06); }
@@ -1068,7 +1068,7 @@ textarea.sc-mention-hl-input { position: relative; z-index: 1; background: trans
 .sc-keys-head b { font-size: var(--ds-fs-md); font-weight: 600; }
 .sc-keys-dlg h3 { margin: 16px 0 6px; font-size: var(--ds-fs-xs); font-weight: 500; color: var(--ds-text-2); }
 .sc-keys-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; font-size: var(--ds-fs-sm); color: var(--ds-text); }
-.sc-keys-k { display: flex; align-items: center; gap: 3px; flex: none; }
+.sc-keys-k { display: flex; align-items: center; gap: 4px; flex: none; }
 .sc-keys-k i { font-style: normal; color: var(--ds-text-3); margin: 0 4px; }
 .sc-keys-k kbd { min-width: 22px; height: 22px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 6px;
     background: rgba(var(--ink), 0.06); color: var(--ds-text-2); font: 500 12px/1 var(--ds-font, inherit); }
@@ -1082,10 +1082,10 @@ textarea.sc-mention-hl-input { position: relative; z-index: 1; background: trans
 .sc-tmsg:focus-visible { box-shadow: 0 0 0 2px var(--ds-accent); }
 @media (hover: none) { .sc-tmsg.sc-tap > .sc-tools { display: flex !important; } }
 /* instant tooltip for icon buttons */
-.sc-tip { position: fixed; z-index: 2000; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--ds-r-control); pointer-events: none;
+.sc-tip { position: fixed; z-index: 2000; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--ds-r-control); pointer-events: none;
     background: #1f1f1f; color: #fff; font-size: var(--ds-fs-xs); line-height: var(--ds-lh-xs); white-space: nowrap; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); }
 :root[data-theme="dark"] .sc-tip { background: #3a3a3a; }
-.sc-tip kbd { min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 4px; background: rgba(255, 255, 255, 0.16); font: 500 11px/1 inherit; }
+.sc-tip kbd { min-width: 18px; height: 18px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 4px; background: rgba(255, 255, 255, 0.16); font: 500 11px/1 inherit; }
 /* A fixed line height in both message boxes: with "normal", a Chinese name in the
    placeholder ("@项目经理") switches font and pushes the line 2px down in one box only. */
 #input, #sc-thread-input, .sc-mhl-mirror { line-height: 20px !important; }
@@ -1213,7 +1213,7 @@ textarea.sc-mention-hl-input { position: relative; z-index: 1; background: trans
 .sc-tdown.sc-on { display: grid; }
 .sc-tdown:hover { background: var(--tone-33); }
 :root[data-theme="light"] .sc-tdown:hover { background: #f4f4f4; }
-.sc-tdown-n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+.sc-tdown-n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
     font-size: var(--ds-fs-xs); font-weight: 600; line-height: var(--ds-lh-xs); text-align: center; background: var(--accent); color: var(--text-on-accent); }
 .sc-tdown-n:empty { display: none; }
 
@@ -1222,7 +1222,7 @@ textarea.sc-mention-hl-input { position: relative; z-index: 1; background: trans
 .sc-choice-card.done .sc-choice, .decision-choices > .sc-choice { cursor: default; }
 .sc-choice-card.done .sc-choice:hover, .decision-choices > .sc-choice:hover { background: none !important; }
 .message .msg-text.sc-opt-line { display: none !important; }
-.sc-rec { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: var(--ds-r-pill); font-size: var(--ds-fs-xs); font-weight: 600; line-height: var(--ds-lh-xs);
+.sc-rec { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: var(--ds-r-pill); font-size: var(--ds-fs-xs); font-weight: 600; line-height: var(--ds-lh-xs);
     vertical-align: 1px; background: rgba(76, 141, 246, 0.16); color: var(--ds-accent); }
 /* Decision cards look exactly like option cards: same row height, same text colour. */
 .decision-choices { gap: 0 !important; }
@@ -1274,7 +1274,7 @@ body.sc-inbox-open #scroll-anchor { display: none !important; }
 .sc-inbox-group:first-child { margin-top: 0; }
 
 .sc-inbox-group-top { display: flex; align-items: center; justify-content: space-between; }
-.sc-inbox-markall { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 4px 8px; margin-right: -8px;
+.sc-inbox-markall { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 4px 8px; margin-right: -8px;
     border-radius: var(--ds-r-control); font: inherit; font-size: var(--ds-fs-xs); font-weight: 500; color: var(--ds-text-2); cursor: pointer; }
 .sc-inbox-markall:hover { background: var(--ds-hover); color: var(--ds-text); }
 .sc-inbox-menu { position: fixed; z-index: 1000; min-width: 200px; }
@@ -1294,7 +1294,7 @@ body.sc-inbox-open #scroll-anchor { display: none !important; }
     padding: 0 26px 0 10px !important; background-color: var(--ds-surface-raised, transparent) !important; font-size: var(--ds-fs-sm); }
 #sc-inbox .sc-from select:hover { border-color: var(--ds-text-3) !important; }
 #sc-inbox .sc-from select:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 1px; }
-#sc-inbox .sc-tab { padding-top: 5px; padding-bottom: 5px; }
+#sc-inbox .sc-tab { padding-top: 4px; padding-bottom: 4px; }
 #sc-inbox-list { padding-top: 0 !important; }
 .sc-inbox-group { margin: 10px 0 2px !important; padding: 0 12px; }
 .sc-inbox-group-top { margin-top: 2px !important; min-height: 28px; }
@@ -1321,7 +1321,7 @@ body.sc-inbox-open #scroll-anchor { display: none !important; }
 .team-row.working .team-dot, .sc-dm-row.working .team-dot, .sc-mp-av.working .team-dot,
 .mention-av.working .team-dot { background: var(--ds-accent) !important; }
 #mention-menu .mention-meta, .sc-tmention .mention-meta { flex-direction: row !important; align-items: center !important; gap: 8px !important; }
-#mention-menu .mention-st, .sc-tmention .mention-st { display: inline-flex; align-items: center; gap: 5px; }
+#mention-menu .mention-st, .sc-tmention .mention-st { display: inline-flex; align-items: center; gap: 4px; }
 #mention-menu .mention-st::before, .sc-tmention .mention-st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ds-text-3); }
 #mention-menu .mention-st.working, .sc-tmention .mention-st.working { color: var(--ds-accent) !important; }
 #mention-menu .mention-st.working::before, .sc-tmention .mention-st.working::before { background: var(--ds-accent); }
@@ -1338,7 +1338,7 @@ body.sc-mention-open #scroll-anchor { display: none !important; }
 
 /* Report → Tokens */
 .sc-rp-stats.sc-rp-stats-3 { grid-template-columns: repeat(3, 1fr) !important; }
-.sc-rp-h3 { margin: 18px 0 8px; font-size: var(--ds-fs-sm); font-weight: 600; color: var(--ds-text-2); }
+.sc-rp-h3 { margin: 16px 0 8px; font-size: var(--ds-fs-sm); font-weight: 600; color: var(--ds-text-2); }
 .sc-rp-tips { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; }
 body.sc-report-open #scroll-anchor { display: none !important; }
 
@@ -1517,7 +1517,7 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 .sc-del-dlg h2 { margin: 0 0 12px; font-size: var(--ds-fs-xl); font-weight: 600; }
 .sc-del-body { font-size: var(--ds-fs-md); color: var(--ds-text-2); line-height: var(--ds-lh-md); }
 .sc-del-body .sc-del-k { margin: 12px 0 4px; font-size: var(--ds-fs-xs); font-weight: 600; color: var(--ds-text-3); text-transform: uppercase; letter-spacing: .04em; }
-.sc-del-body ul { margin: 0; padding-left: 18px; }
+.sc-del-body ul { margin: 0; padding-left: 16px; }
 .sc-del-body li { margin: 4px 0; color: var(--ds-text); }
 .sc-del-note { margin: 14px 0 0; }
 .sc-del-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
@@ -1547,7 +1547,7 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 .sc-mk-sep { width: 1px; height: 24px; background: rgba(255,255,255,.16); margin: 0 6px; }
 .sc-mk-stage { min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .sc-mk-stage canvas { touch-action: none; border-radius: var(--ds-r-row); cursor: crosshair; display: block; }
-.sc-mk-send { justify-self: center; width: min(720px, 100%); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; border-radius: var(--ds-r-pill);
+.sc-mk-send { justify-self: center; width: min(720px, 100%); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border-radius: var(--ds-r-pill);
     background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.14); }
 .sc-mk-send input { flex: 1; min-width: 0; border: 0; background: transparent; color: #fff; font: 16px/1.4 var(--ds-font, system-ui); outline: none; }
 .sc-mk-send input::placeholder { color: rgba(255,255,255,.5); }
@@ -1573,7 +1573,7 @@ body.sc-report-open #scroll-anchor { display: none !important; }
     .sc-mk-spacer { display: none; }
     .sc-mk-tools .sc-mk-color { width: 24px; min-width: 24px; height: 24px; }
     .sc-mk-tools .sc-mk-color[data-color="#0a84ff"], .sc-mk-tools .sc-mk-color[data-color="#ffffff"] { display: none; }   /* phone: red, yellow, green */
-    .sc-mk-sep { margin: 0 3px; }
+    .sc-mk-sep { margin: 0 4px; }
     .sc-mk-tools { min-width: 0; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
     .sc-mk-asks { justify-self: stretch; }
     .sc-mk-to { max-width: 124px; }
@@ -1773,7 +1773,7 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 @media (prefers-reduced-motion: reduce) { #image-modal > img { transition: none; } }
 
 /* "Waiting for your answer" (11-18): the asks put to you, where you already are. See docs/design-system.md. */
-.sc-need-pill { flex: none; min-width: 18px; height: 18px; padding: 0 5px; margin-left: auto; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+.sc-need-pill { flex: none; min-width: 18px; height: 18px; padding: 0 4px; margin-left: auto; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--ds-r-pill); background: var(--ds-accent-fill); color: #fff; font-size: var(--ds-fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 #sc-need-strip { position: sticky; top: 8px; z-index: 5; margin: 8px 16px 12px; padding: 0 12px; background: var(--ds-raised); border: 1px solid var(--ds-line); border-radius: var(--ds-r-card); }
 .sc-need-head { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0; border: 0; background: transparent; color: var(--ds-text); font-size: var(--ds-fs-sm); cursor: pointer; text-align: left; }
@@ -2176,7 +2176,7 @@ body.sc-report-open #scroll-anchor { display: none !important; }
    icon sat 4–5px inside the column, the close × 13px inside it, and Activity's lede 12px inside it,
    so each page had three left edges. Now the icon's strokes, the lede, the cards and the strokes of
    the × all land on the column's edges (24px from the page column). */
-.sc-page-head, #sc-inbox .sc-inbox-head.sc-page-head { padding-left: 21px !important; padding-right: 11px !important; }
+.sc-page-head, #sc-inbox .sc-inbox-head.sc-page-head { padding-left: 21px !important; padding-right: 12px !important; }
 .sc-inbox-lede { padding: 0 var(--ds-5) !important; }
 
 /* Settings page titles at the same size as every other page title (12-03): 20px, not 18. */
