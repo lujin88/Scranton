@@ -205,3 +205,55 @@ def test_our_own_input_is_never_taken_as_output(here, monkeypatch):
     _fake(monkeypatch, [echo])
     r = im.make("visual", "x", [str(base)], background="transparent")
     assert r["ok"] and len(r["paths"]) == 1 and open(r["path"], "rb").read() == b"new"
+
+
+def test_truncated_google_body_refunds(here, monkeypatch):
+    """A dropped 4K/8K body is truncated JSON. Raising from json.loads used to keep the reservation."""
+    im.set_key(KEY)
+
+    def urlopen(req, timeout=0):
+        return _Resp(b'{"candidates":[{"content":{"parts":[{"inlineData":{"data":"')
+
+    monkeypatch.setattr(im.urllib.request, "urlopen", urlopen)
+    r = im.make("visual", "a")
+    assert not r["ok"] and "not JSON" in r["error"]
+    assert im.spent() == 0
+
+
+def test_skips_thought_sketch_keeps_finished_picture(here, monkeypatch):
+    """Layer-split keeps every picture; a thought sketch must not become path or a billed extra layer."""
+    im.set_key(KEY)
+    sketch = base64.b64encode(b"SKETCH").decode()
+    _fake(monkeypatch, [(200, {"candidates": [{"content": {"parts": [
+        {"thought": True, "inlineData": {"mimeType": "image/png", "data": sketch}},
+        {"text": "done"},
+        {"inlineData": {"mimeType": "image/png", "data": PNG}},
+    ]}}]})])
+    r = im.make("visual", "a")
+    assert r["ok"]
+    body = open(r["path"], "rb").read()
+    assert body.startswith(b"\x89PNG") and b"SKETCH" not in body
+    assert not r["path"].endswith("-layer1.png")
+    assert r["usd"] == pytest.approx(im.PRICE["1K"]) and im.spent() == pytest.approx(im.PRICE["1K"])
+
+
+def test_refund_uses_reservation_day_across_midnight(here, monkeypatch):
+    im.set_key(KEY)
+    days = iter(["2026-12-10", "2026-12-11"])
+    monkeypatch.setattr(im, "_day", lambda *_a, **_k: next(days, "2026-12-11"))
+    _fake(monkeypatch, [(500, {"error": {"message": "boom"}})])
+    r = im.make("visual", "a")
+    assert not r["ok"]
+    rows = [json.loads(line) for line in im.LEDGER.read_text().splitlines() if line.strip()]
+    assert [row["day"] for row in rows] == ["2026-12-10", "2026-12-10"]
+    assert im.spent("2026-12-10") == 0
+    assert im.spent("2026-12-11") == 0
+
+
+def test_unexpected_error_after_reserve_refunds(here, monkeypatch):
+    im.set_key(KEY)
+    _fake(monkeypatch, [OK])
+    monkeypatch.setattr(im, "_safe_name", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("disk")))
+    r = im.make("visual", "a")
+    assert not r["ok"] and "disk" in r["error"]
+    assert im.spent() == 0

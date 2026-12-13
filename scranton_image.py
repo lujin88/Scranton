@@ -135,6 +135,19 @@ def _record(row: dict) -> None:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+def _refund(day: str, who: str, size: str, cost: float, error: str) -> None:
+    with _lock:
+        _record({"ts": time.time(), "day": day, "who": who, "size": size, "usd": -cost, "ok": False,
+                 "error": (error or "no picture")[:200]})
+
+
+def _png(data: str) -> bytes | None:
+    try:
+        return base64.b64decode(data, validate=True)
+    except (ValueError, TypeError):
+        return None
+
+
 def summary() -> dict:
     k = get_key()
     s = settings()
@@ -163,7 +176,13 @@ def _post(url: str, key: str, body: dict, headers: dict | None = None) -> tuple[
                                  headers={"x-goog-api-key": key, "Content-Type": "application/json", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            return r.status, json.loads(r.read().decode("utf-8") or "{}"), ""
+            raw = r.read()
+            try:
+                return r.status, json.loads(raw.decode("utf-8") or "{}"), ""
+            except (UnicodeDecodeError, ValueError) as e:
+                # A dropped 4K/8K body is truncated JSON. Do not raise: make() has already
+                # reserved today's spend and would otherwise keep the charge with no picture.
+                return 0, {}, f"Google's reply was not JSON ({e})"
     except urllib.error.HTTPError as e:
         raw = e.read().decode("utf-8", "replace")
         try:
@@ -228,10 +247,14 @@ def _ipart(path: str, ref: str = "") -> tuple[dict | None, str]:
 def _collect(node, sent: set, pngs: list, said: list, under_input: bool = False) -> None:
     """Every image Google returned, in order, wherever the envelope puts it; never our own inputs."""
     if isinstance(node, dict):
+        if node.get("thought") is True:
+            return
         typ = str(node.get("type") or "")
         here_input = under_input or typ in ("user_input", "input")
         if typ == "image" and isinstance(node.get("data"), str) and not here_input:
-            pngs.append(base64.b64decode(node["data"]))
+            png = _png(node["data"])
+            if png is not None:
+                pngs.append(png)
         elif typ == "text" and isinstance(node.get("text"), str) and not here_input:
             said.append(node["text"].strip())
         for k, v in node.items():
@@ -318,94 +341,109 @@ def make(who: str, prompt: str, inputs: list[str] | None = None, size: str = "1K
             return {"ok": False, "error": err}
         parts.append(part)
     cost = PRICE[size]
+    # One calendar day for reserve, refund, and the success row. Calling _day() again after
+    # a slow Google reply that crossed midnight would refund tomorrow and leave today charged.
+    day = _day(time.time())
     with _lock:
-        today = spent()
+        today = spent(day)
         if today + cost > s["daily_usd"] + 1e-9:
             return {"ok": False, "error": f"Today's picture limit is ${s['daily_usd']:.2f} and ${today:.2f} is used: "
                                           "this one would go over. Stop making pictures today and tell @pm in one line; "
                                           "Lu can raise the limit in Settings → Connections."}
         # counted before the call, so a second teammate can't start one that only fits if this one fails
-        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": cost, "ok": None})
-    use_inter = bool(mask or continue_from) or background != "auto"
-    iid = ""
-    if use_inter:
-        prev = _chain_get(continue_from) if continue_from and not mask else ""
-        base = ([continue_from] if continue_from and (mask or not prev) else []) + paths
-        code, pngs, said, err, iid = _interact(key, prompt, base, mask, prev, size, aspect, background)
-        if prev and code in (400, 404) and "interaction" in err.lower():
-            # Google no longer has that turn: send the picture itself instead
-            code, pngs, said, err, iid = _interact(key, prompt, [continue_from] + paths, mask, "", size, aspect, background)
-        if code in (400, 404) and not (mask or continue_from):
-            use_inter = False    # only a transparent background asked for: the older endpoint can still do it
-    if not use_inter:
-        img_cfg = {"imageSize": size}
-        if aspect:
-            img_cfg["aspectRatio"] = aspect
-        if background != "auto":
-            img_cfg["background"] = background
-        body = {"contents": [{"role": "user", "parts": parts}],
-                "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": img_cfg}}
-        url = API.format(model=MODEL)
-        code, data, err = _post(url, key, body)
-        # 12-11/12 live: v1 answers 'Unknown name "background" at generation_config.image_config'. The
-        # newer fields are on v1beta first; if that refuses too, ask for it in words (the model honours
-        # "transparent background") so a cut-out never fails just because of one field.
-        if code == 400 and "Unknown name" in err:
-            url = url.replace("/v1/", "/v1beta/")
+        _record({"ts": time.time(), "day": day, "who": who, "size": size, "usd": cost, "ok": None})
+    settled = False
+    try:
+        use_inter = bool(mask or continue_from) or background != "auto"
+        iid = ""
+        if use_inter:
+            prev = _chain_get(continue_from) if continue_from and not mask else ""
+            base = ([continue_from] if continue_from and (mask or not prev) else []) + paths
+            code, pngs, said, err, iid = _interact(key, prompt, base, mask, prev, size, aspect, background)
+            if prev and code in (400, 404) and "interaction" in err.lower():
+                # Google no longer has that turn: send the picture itself instead
+                code, pngs, said, err, iid = _interact(key, prompt, [continue_from] + paths, mask, "", size, aspect, background)
+            if code in (400, 404) and not (mask or continue_from):
+                use_inter = False    # only a transparent background asked for: the older endpoint can still do it
+        if not use_inter:
+            img_cfg = {"imageSize": size}
+            if aspect:
+                img_cfg["aspectRatio"] = aspect
+            if background != "auto":
+                img_cfg["background"] = background
+            body = {"contents": [{"role": "user", "parts": parts}],
+                    "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": img_cfg}}
+            url = API.format(model=MODEL)
             code, data, err = _post(url, key, body)
-        if code == 400 and "Unknown name" in err and "background" in img_cfg:
-            bg = img_cfg.pop("background")
-            body["generationConfig"]["imageConfig"] = img_cfg
-            parts[0]["text"] = prompt + (" Output a PNG with a fully transparent background (alpha), no backdrop."
-                                         if bg == "transparent" else " Use a solid, opaque background.")
-            code, data, err = _post(url, key, body)
-        if code == 400 and "Unknown name" in err:
-            body["generationConfig"].pop("imageConfig", None)
-            body["generationConfig"]["responseFormat"] = {"image": img_cfg}
-            code, data, err = _post(url, key, body)
-        # A layer split ("split into layers: background, …") comes back as 3–6 full-canvas PNGs in one
-        # answer: keep every picture, in Google's order (12-11; the first version kept only the first).
-        pngs, said = [], []
-        for cand in (data.get("candidates") or [])[:1]:
-            for part in ((cand.get("content") or {}).get("parts") or []):
-                inl = part.get("inlineData") or part.get("inline_data")
-                if inl and inl.get("data"):
-                    pngs.append(base64.b64decode(inl["data"]))
-                elif part.get("text"):
-                    said.append(part["text"].strip())
-        pngs = pngs[:8]
-    if code != 200 or not pngs:
-        with _lock:   # nothing made: Google doesn't charge for an error, so take the reservation back
-            _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": -cost, "ok": False,
-                     "error": (err or "no picture")[:200]})
-        if code in (401, 403):
-            return {"ok": False, "error": f"Google refused the key ({code}). Tell @pm once: Lu checks the key in AI Studio. Don't retry."}
-        if "credits are depleted" in err or "prepayment" in err.lower():
-            return {"ok": False, "error": "Lu's prepaid Google credit is used up. Tell @pm once (Lu tops it up in AI Studio → Billing); don't retry or switch tools."}
-        if code == 429:
-            return {"ok": False, "error": "Google says too many pictures right now (429). Stop and tell @pm once; don't retry in a loop."}
-        if code == 0:
-            return {"ok": False, "error": err}
-        why = err or ("Google sent no picture back" + (f": {' '.join(said)[:300]}" if said else ""))
-        return {"ok": False, "error": f"No picture ({code}): {why}"}
-    day = time.strftime("%Y-%m-%d")
-    out_dir = OUT_DIR / day
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}"
-    n = 1
-    while (out_dir / f"{stem}.png").exists() or (out_dir / f"{stem}-layer1.png").exists():
-        stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}-{n}"
-        n += 1
-    outs = []
-    for i, png in enumerate(pngs, 1):
-        out = out_dir / (f"{stem}.png" if len(pngs) == 1 else f"{stem}-layer{i}.png")
-        out.write_bytes(png)
-        outs.append(str(out))
-    _chain_put(outs, iid)
-    extra = round(cost * (len(pngs) - 1), 4)   # each picture Google returns is billed; the first was reserved
-    with _lock:
-        _record({"ts": time.time(), "day": _day(time.time()), "who": who, "size": size, "usd": extra, "ok": True,
-                 "path": outs[0], "paths": outs, "inputs": len(paths)})
-        today = spent()
-    return {"ok": True, "path": outs[0], "paths": outs, "usd": round(cost + extra, 4), "today_usd": today,
-            "left_usd": round(max(0.0, s["daily_usd"] - today), 4), "note": " ".join(said)[:300]}
+            # 12-11/12 live: v1 answers 'Unknown name "background" at generation_config.image_config'. The
+            # newer fields are on v1beta first; if that refuses too, ask for it in words (the model honours
+            # "transparent background") so a cut-out never fails just because of one field.
+            if code == 400 and "Unknown name" in err:
+                url = url.replace("/v1/", "/v1beta/")
+                code, data, err = _post(url, key, body)
+            if code == 400 and "Unknown name" in err and "background" in img_cfg:
+                bg = img_cfg.pop("background")
+                body["generationConfig"]["imageConfig"] = img_cfg
+                parts[0]["text"] = prompt + (" Output a PNG with a fully transparent background (alpha), no backdrop."
+                                             if bg == "transparent" else " Use a solid, opaque background.")
+                code, data, err = _post(url, key, body)
+            if code == 400 and "Unknown name" in err:
+                body["generationConfig"].pop("imageConfig", None)
+                body["generationConfig"]["responseFormat"] = {"image": img_cfg}
+                code, data, err = _post(url, key, body)
+            # A layer split ("split into layers: background, …") comes back as 3–6 full-canvas PNGs in one
+            # answer: keep every picture, in Google's order (12-11; the first version kept only the first).
+            # Thought sketches come first when present: skip them or path is the sketch and each is billed.
+            pngs, said = [], []
+            for cand in (data.get("candidates") or [])[:1]:
+                if not isinstance(cand, dict):
+                    continue
+                for part in ((cand.get("content") or {}).get("parts") or []):
+                    if not isinstance(part, dict) or part.get("thought") is True:
+                        continue
+                    inl = part.get("inlineData") or part.get("inline_data")
+                    if isinstance(inl, dict) and inl.get("data"):
+                        png = _png(inl["data"])
+                        if png is not None:
+                            pngs.append(png)
+                    elif part.get("text"):
+                        said.append(str(part["text"]).strip())
+            pngs = pngs[:8]
+        if code != 200 or not pngs:
+            _refund(day, who, size, cost, err or "no picture")
+            settled = True
+            if code in (401, 403):
+                return {"ok": False, "error": f"Google refused the key ({code}). Tell @pm once: Lu checks the key in AI Studio. Don't retry."}
+            if "credits are depleted" in err or "prepayment" in err.lower():
+                return {"ok": False, "error": "Lu's prepaid Google credit is used up. Tell @pm once (Lu tops it up in AI Studio → Billing); don't retry or switch tools."}
+            if code == 429:
+                return {"ok": False, "error": "Google says too many pictures right now (429). Stop and tell @pm once; don't retry in a loop."}
+            if code == 0:
+                return {"ok": False, "error": err}
+            why = err or ("Google sent no picture back" + (f": {' '.join(said)[:300]}" if said else ""))
+            return {"ok": False, "error": f"No picture ({code}): {why}"}
+        out_dir = OUT_DIR / day
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}"
+        n = 1
+        while (out_dir / f"{stem}.png").exists() or (out_dir / f"{stem}-layer1.png").exists():
+            stem = f"{_safe_name(name)}-{who}-{time.strftime('%H%M%S')}-{n}"
+            n += 1
+        outs = []
+        for i, png in enumerate(pngs, 1):
+            out = out_dir / (f"{stem}.png" if len(pngs) == 1 else f"{stem}-layer{i}.png")
+            out.write_bytes(png)
+            outs.append(str(out))
+        _chain_put(outs, iid)
+        extra = round(cost * (len(pngs) - 1), 4)   # each picture Google returns is billed; the first was reserved
+        with _lock:
+            _record({"ts": time.time(), "day": day, "who": who, "size": size, "usd": extra, "ok": True,
+                     "path": outs[0], "paths": outs, "inputs": len(paths)})
+            today = spent(day)
+        settled = True
+        return {"ok": True, "path": outs[0], "paths": outs, "usd": round(cost + extra, 4), "today_usd": today,
+                "left_usd": round(max(0.0, s["daily_usd"] - today), 4), "note": " ".join(said)[:300]}
+    except Exception as e:
+        if not settled:
+            _refund(day, who, size, cost, str(e))
+        return {"ok": False, "error": f"No picture: {e}"}
