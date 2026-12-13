@@ -33,7 +33,7 @@ _C = {
 # Claude Haiku 5.5 is priced by prompt length: over 100,000 tokens in the prompt pays the higher row.
 _HAIKU55 = {"short": (0.10, 0.01, 0.50, 0.125, 0.20), "long": (0.50, 0.05, 2.50, 0.625, 1.0)}
 _O = {
-    "gpt-6.2-astra": (8, 0.40, 40), "gpt-6.2-sol": (2, 0.10, 10), "gpt-6-astra": (10, 1, 50),
+    "gpt-6.3-astra": (8, 0.40, 40), "gpt-6.2-astra": (8, 0.40, 40), "gpt-6.2-sol": (2, 0.10, 10), "gpt-6-astra": (10, 1, 50),
     "gpt-6.1-sol": (2, 0.10, 10), "gpt-6.1-terra": (1, 0.05, 5), "gpt-6-luna": (0.10, 0.01, 0.50),
     "gpt-6-sol": (2, 0.20, 10), "gpt-5.6-sol": (4, 0.40, 20), "gpt-5.6-terra": (2, 0.20, 12),
     "gpt-5.6-luna": (0.20, 0.02, 1.20), "gpt-5.5": (5, 0.50, 30), "gpt-5.4": (2.5, 0.25, 15),
