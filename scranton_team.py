@@ -55,7 +55,10 @@ PROVIDERS = {
             # family; GPT-5.4 left Codex on 31 Aug 2026 and 5.2 / 5.3-codex are deprecated.
             # 11-25: GPT-6.2 Astra and Sol (17 Nov 2026, in the CLI's list from codex-cli 0.171.0):
             # Astra for the hardest work, Sol for everyday coding. They replace GPT-6 Astra and GPT-6.1 Sol.
-            ["gpt-6.2-astra", "GPT-6.2 Astra", "Recommended"], ["gpt-6.2-sol", "GPT-6.2 Sol", "Recommended"],
+            # 12-13: GPT-6.3 Astra (11 Dec 2026, in codex-cli 0.177.3's list); Lu made it the default for Astra
+            # teammates. ChatGPT plans get 3x the usage of 6.2 Astra.
+            ["gpt-6.3-astra", "GPT-6.3 Astra", "Recommended"], ["gpt-6.2-sol", "GPT-6.2 Sol", "Recommended"],
+            ["gpt-6.2-astra", "GPT-6.2 Astra", "Older"],
             ["gpt-5.6-terra", "GPT-5.6 Terra", "Everyday"], ["gpt-5.6-luna", "GPT-5.6 Luna", "Everyday"],
             ["gpt-6-astra", "GPT-6 Astra", "Older"], ["gpt-6.1-sol", "GPT-6.1 Sol", "Older"],
             ["gpt-5.6-sol", "GPT-5.6 Sol", "Older"], ["gpt-5.5", "GPT-5.5", "Older"],
