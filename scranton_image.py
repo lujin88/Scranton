@@ -13,6 +13,7 @@ picture comes back as a PNG on this Mac, ready for chat_send(image_path=...).
 """
 from __future__ import annotations
 
+from safe_io import atomic_write
 import base64
 import json
 import mimetypes
@@ -212,7 +213,7 @@ def _chain_put(paths: list[str], iid: str) -> None:
             d[sha] = {"id": iid, "at": time.time()}
     d = dict(sorted(d.items(), key=lambda kv: kv[1].get("at", 0))[-500:])
     CHAIN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CHAIN_FILE.write_text(json.dumps(d), "utf-8")
+    atomic_write(CHAIN_FILE, json.dumps(d))
 
 
 def _ipart(path: str, ref: str = "") -> tuple[dict | None, str]:

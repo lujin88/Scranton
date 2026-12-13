@@ -14,6 +14,8 @@ import json
 import time
 from pathlib import Path
 
+from safe_io import atomic_write, load_json
+
 ASK_AT = 98.0
 APP_NAMES = {"claude": "Claude", "codex": "ChatGPT", "cursor": "Cursor", "gemini": "Gemini"}
 STANDIN_MODEL = {"cursor": "composer-2.5", "codex": "", "claude": ""}
@@ -24,18 +26,15 @@ API_UP_TO_H = 24.0         # longer than a day on pay-per-use gets expensive: su
 class State:
     def __init__(self, path: Path):
         self.path = Path(path)
-        try:
-            d = json.loads(self.path.read_text("utf-8"))
-        except (OSError, ValueError):
-            d = {}
+        d = load_json(self.path, {})
         self.asked: dict = d.get("asked") or {}
         self.approved: dict = d.get("approved") or {}
         self.moved: dict = d.get("moved") or {}
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"asked": self.asked, "approved": self.approved, "moved": self.moved},
-                                        ensure_ascii=False, indent=1), "utf-8")
+        atomic_write(self.path, json.dumps({"asked": self.asked, "approved": self.approved, "moved": self.moved},
+                                           ensure_ascii=False, indent=1))
 
     def api_ok(self, provider: str, now: float | None = None) -> bool:
         now = time.time() if now is None else now

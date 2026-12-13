@@ -12,8 +12,11 @@ Teammates look there before saying something is lost.
 import json
 import re
 import shutil
+import threading
 import time
 from pathlib import Path
+
+from safe_io import atomic_write, load_json
 
 # "可以，就这样" "就用这个" "定稿" "好，就这版" "A：可以" — a yes, not "可以吗" / "还不行" / "可以，但…"
 _YES = re.compile(r"(可以|就这样|就这个|用这个|就用|定稿|这版好|这个好|没问题|通过|满意|ok\b|OK\b|好的?[，,。!！ ]|^好$|保留这版)")
@@ -90,15 +93,19 @@ class Shelf:
         self.root, self.home, self.uploads = Path(root), Path(home), Path(uploads)
         self.root.mkdir(parents=True, exist_ok=True)
         self.idx = self.root / "index.json"
-        try:
-            self.items = json.loads(self.idx.read_text("utf-8"))
-        except (OSError, ValueError):
-            self.items = []
+        self.items = load_json(self.idx, [])
+        # Each approval is handled on its own thread (app._sc_keep_approved): two at once must not
+        # both append to an old list and save over each other.
+        self._lock = threading.RLock()
 
     def has(self, approval_id: int) -> bool:
         return any(i.get("approval") == approval_id for i in self.items)
 
     def add(self, approval: dict, target: dict) -> dict | None:
+        with self._lock:
+            return self._add(approval, target)
+
+    def _add(self, approval: dict, target: dict) -> dict | None:
         """Lu's yes (approval) to a teammate's message (target). Keeps the files the target carries."""
         if self.has(approval["id"]):
             return None
@@ -146,7 +153,7 @@ class Shelf:
         return item
 
     def _save(self):
-        self.idx.write_text(json.dumps(self.items, ensure_ascii=False, indent=1), "utf-8")
+        atomic_write(self.idx, json.dumps(self.items, ensure_ascii=False, indent=1))
         lines = ["# Lu 认可过的成品（新的在上）", "",
                  "Lu 说「可以」「就这样」「定稿」的东西，文件都复制在这里。说找不到、要重做之前，先在这页搜行号或关键词。", ""]
         for i in sorted(self.items, key=lambda x: x.get("at") or 0, reverse=True):

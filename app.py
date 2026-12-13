@@ -841,7 +841,7 @@ def configure(cfg: dict, session_token: str = ""):
                 if low != told:
                     told = low
                     try:
-                        seen.write_text(json.dumps({"low": low}), "utf-8")
+                        atomic_write(seen, json.dumps({"low": low}))
                     except OSError:
                         pass
             except Exception:
@@ -1467,7 +1467,7 @@ def _merge_nudged_save(now: float) -> None:
         _MERGE_NUDGED.pop(k, None)
     try:
         _MERGE_NUDGED_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _MERGE_NUDGED_FILE.write_text(json.dumps(_MERGE_NUDGED), "utf-8")
+        atomic_write(_MERGE_NUDGED_FILE, json.dumps(_MERGE_NUDGED))
     except OSError:
         pass
 

@@ -40,3 +40,17 @@ def quarantine(path) -> Path | None:
         return dest
     except OSError:
         return None
+
+
+def load_json(path, default):
+    """Read a JSON state file. Missing → default. Unreadable → moved aside (quarantine) and default,
+    so the next save starts fresh without overwriting what was there."""
+    import json
+    path = Path(path)
+    try:
+        return json.loads(path.read_text("utf-8"))
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError):
+        quarantine(path)
+        return default

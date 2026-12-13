@@ -9,6 +9,8 @@ import re
 import time
 from pathlib import Path
 
+from safe_io import atomic_write
+
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
@@ -129,6 +131,6 @@ async def _sc_monthly_post_tick():
             f"提了 {d.get('feedback', 0)} 次修改意见、催了 {d.get('nudge', 0)} 次。完整表：Report → Monthly。")
     A.store.add("Scranton", head + "\n" + body + tail, msg_type="system", channel="general")
     _monthly_dir().mkdir(parents=True, exist_ok=True)
-    marker.write_text(json.dumps(posted + [month]), "utf-8")
+    atomic_write(marker, json.dumps(posted + [month]))
 
 
