@@ -357,3 +357,15 @@ Shipped today, none of it yet proven in real work:
 - **四个 Gemini 队友 11-29 02:00 起全停**：11-28 00:13 PM 按 Lu 的话把它们换到 Claude，00:16 又「换回 Gemini」。第二次被当成新的一次搬家，把 Claude 记成了老家；02:00「额度重置换回原来的应用」把它们设成 Claude，teammates.json 里只有 `command: claude` 没有 model，config.toml 的 gemini 模型名就交给了 Claude。修：`sc_lead_move` 搬回老家就是放回去（`_sc_qa_put_back`，模型和思考深度一起恢复），搬去第三个应用保留第一次的老家；`config_loader` 里换了应用又没存 model 的，不再沿用 config.toml 里旧应用的 model 和 effort。线上已手动把四个人设回 Gemini（gemdev 用 Neon）。
 - **一天找 Lu 两次**（`[team.digest]`，`mcp_bridge._digest_hold`）：lu-portfolio、client-advisory、eon-slide、general、scranton-feedback 以外的频道，09:00 和 18:00 之后 45 分钟以外 @Lu 发不出去（PM 攒到下一次，别人交给 PM）；她一小时内在频道里说过话、回她的消息、开头「急：」的照发。两条清单在 #dm-pm（`lu-list-0900`、`lu-list-1800`）。旧的 `low-priority-list` 还在，Lu 可在设置里删。
 - 测试：`tests/test_digest_and_app_switch.py`。
+
+## 2026-12-09 – 12-13
+
+- **出图**（`scranton_image.py`，`mcp_bridge.make_image`）：Nano Banana 3（`gemini-nano-banana-3`），key `data/keys/google-image`，设置 `data/image-gen.json`（每日 $ 上限、谁能用），账本 `data/image-spend.jsonl`（调用前预扣、失败退回）。普通出图走 generateContent（v1 → v1beta → 去掉 background → responseFormat 逐级退）；mask / continue_from / 透明背景走 Interactions API（`Api-Revision: 2026-05-20`），输出 sha256 → interaction id 记在 `data/image-interactions.json`。图层全留，`<名>-layerN.png`。角色卡：草稿用自己 app 出图，make_image 只用于定稿、准字、透明/图层、准尺寸、改一处、真截图。
+- **Gemini 账号额度**（`scranton_routes_plans._sc_account_handover`）：屏幕出现「Individual quota reached」→ 所有 Gemini 队友停到重置，行转 `[team.model_limit] stand_in`。
+- **不让旧版回来**（`scranton_versions.py`）：上传按 sha256 识别；Lu 说「不是这张/不对/作废/重做」（引用行不算）标记那张图；之后谁再发被拒；同一张 2 小时内同频道不重发；Lu 不受限。`_picture_check` 拒绝没写明「选项 = 哪张图」的多图选项卡（PR #31）。
+- **定稿卡**（`scranton_spec.py`，`spec_card`）：Lu 认可后 Scranton @PM 写 3–8 行可检查的规格，下一版附「照定稿卡做」。`/调动效` 小页面调动效数值。
+- **GitHub 上等 Lu 合**（`/api/scranton/to-merge`，Activity 卡，PR #31）：每 10 分钟 `gh search prs --owner lujin88`，正文写只归 Lu 合 / 「执行：」/ design 标签的算她的。
+- **一行一个人**（`scranton_rowbrief.py`，`row_brief(channel,row)`，PR #33；PM 卡 PR #34）：收集 Lu 点名「行 N」的原话和回复、做过这一行的人、最后一版；换人时交给接手的人。起因：82 行出图里 37 行被两人以上做过，最多 v15。
+- **PM 卡变短**（PR #34）：25 KB → 10 KB，来历原样存 `roles/notes/project-manager-why.md`（不默认加载）。harness-core 的 `AGENTS.md` 同样把合并、备份细则搬进 `docs/`（harness-core #131）。
+- **代码整理**（PR #35）：pyflakes 只剩未用 import；wrapper 的 urlopen 都马上 close。服务器日志里 `ASGI callable returned without completing response` 只出现在重启关 MCP 会话时，不是 bug。
+- 等 Lu 合：#31 #33 #34 #35、harness-core #131；合完 `update/check` + `update/apply` 部署。
