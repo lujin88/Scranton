@@ -1,0 +1,82 @@
+"""What Lu has said about one row, gathered for whoever works on it (Lu, 12-12: 「最近我感觉我 iterate
+很多」).
+
+Ten days of #linkedin-post / #lu-portfolio: rows went to v14–v15, and 37 of 82 rows that had pictures
+got them from two or more makers (行 116: video 19, motion 5, visual 2, visintern 1). Each new maker
+started from what it could find, and Lu wrote 「这不是给了你很多遍 instruction 吗？你搜索一下呀」「最新版本在
+哪里？」「我不是让你直接用即梦渲染吗？」. Her instructions were in the chat, spread over days and threads.
+
+row_brief(channel, row) lists her own words on that row (quoted lines left out), oldest first, and the
+makers who posted pictures for it, newest last. A maker handing over pictures for a row is shown the
+latest of her words in the tool result, so the next version answers all of them, not only the last.
+"""
+from __future__ import annotations
+
+import re
+import time
+
+ROW_RX = re.compile(r"行\s*(\d{1,4})")
+MAKERS = ("visual", "visual2", "visintern", "motion", "motionintern", "video")
+LOOKBACK = 21 * 86400
+
+
+def _own(text: str) -> str:
+    return "\n".join(l for l in str(text or "").splitlines() if not l.lstrip().startswith(">")).strip()
+
+
+def gather(messages: list[dict], channel: str, row: str, owner: str, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    row = str(row).strip()
+    owner = owner.lower()
+    said, makers = [], []
+    roots: set = set()
+    for m in messages:
+        if m.get("channel") != channel or now - float(m.get("timestamp") or 0) > LOOKBACK:
+            continue
+        text = _own(m.get("text"))
+        sender = str(m.get("sender") or "").lower()
+        names_row = row in ROW_RX.findall(text)
+        if names_row:
+            roots.add(m.get("id"))                 # a reply to this message is about the row
+            if m.get("reply_to") is not None:
+                roots.add(m.get("reply_to"))       # and so is the rest of its thread
+        in_thread = m.get("reply_to") is not None and m.get("reply_to") in roots
+        if sender == owner and text and (names_row or (in_thread and not ROW_RX.search(text))):
+            said.append({"id": m.get("id"), "at": float(m.get("timestamp") or 0), "text": text[:300]})
+        if names_row and m.get("attachments") and re.sub(r"-\d+$", "", sender) in MAKERS:
+            if not makers or makers[-1] != sender:
+                makers.append(sender)
+    return {"said": said, "makers": makers}
+
+
+def brief_text(channel: str, row: str, g: dict, limit: int = 12) -> str:
+    said = g.get("said") or []
+    if not said:
+        return f"Lu hasn't said anything about 行 {row} in #{channel} in the last 3 weeks."
+    lines = [f"Lu on 行 {row} (#{channel}), oldest first — the next version answers every one of these:"]
+    for s in said[-limit:]:
+        lines.append(f"- #{s['id']} {time.strftime('%m-%d %H:%M', time.localtime(s['at']))}: {s['text'].replace(chr(10), ' ')}")
+    if len(said) > limit:
+        lines.insert(1, f"(and {len(said) - limit} earlier; ask row_brief again with all=true to see them)")
+    if g.get("makers"):
+        lines.append("Pictures for this row came from: " + " → ".join(g["makers"]))
+    return "\n".join(lines)
+
+
+def delivery_hint(sender: str, channel: str, message: str, has_pictures: bool, messages: list[dict], owner: str) -> str:
+    base = re.sub(r"-\d+$", "", str(sender or "").lower())
+    if base not in MAKERS or not has_pictures:
+        return ""
+    rows = sorted(set(ROW_RX.findall(_own(message))))
+    if len(rows) != 1:
+        return ""
+    g = gather(messages, channel, rows[0], owner)
+    if not g["said"]:
+        return ""
+    others = [m for m in g["makers"] if re.sub(r"-\d+$", "", m) != base]
+    head = f"\nBefore Lu sees this: check it against everything she said on 行 {rows[0]}"
+    if others:
+        head += f" (this row was also made by {', '.join(dict.fromkeys(others))}: start from their last version, not your own older one)"
+    tail = "\n".join(f"- #{s['id']}: {s['text'].replace(chr(10), ' ')[:140]}" for s in g["said"][-5:])
+    more = f"\n({len(g['said']) - 5} earlier: row_brief(channel, row))" if len(g["said"]) > 5 else ""
+    return head + ":\n" + tail + more
