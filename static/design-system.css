@@ -246,7 +246,7 @@ select, input[type="text"], input[type="search"], textarea { border-color: trans
 .message:not(.self) .msg-text, .message.self .msg-text { padding: 10px 16px !important; }
 #messages .message { margin-bottom: var(--ds-2); }
 /* quick @: plain text, not more boxes */
-.mention-toggle { background: transparent !important; padding: 4px 8px !important; }
+.mention-toggle { background: transparent !important; padding: 4px 8px !important; min-height: 32px; }   /* 12-13: 24px was too small to hit */
 .mention-toggle:hover { background: var(--ds-hover) !important; }
 /* members pill: just the faces */
 #sc-members-btn .sc-mb-count { color: var(--ds-text-2); }
@@ -2077,10 +2077,10 @@ body.sc-report-open #scroll-anchor { display: none !important; }
    looks like the section headers, one step in; its channels sit a little further in. */
 .sc-group-head { display: flex; align-items: center; min-height: 32px; margin-top: var(--ds-2); border-radius: var(--ds-r-row); }
 .sc-group-head.sc-drop { background: var(--ds-selected); }
-.sc-group-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 12px; border: 0; background: none;
+.sc-group-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px 0 10px; border: 0; background: none;
     color: var(--ds-text-3); font: inherit; font-size: var(--ds-fs-xs); font-weight: 500; text-align: left; cursor: pointer; border-radius: var(--ds-r-row); }
 .sc-group-toggle:hover { color: var(--ds-text-2); }
-.sc-group-toggle .ri { flex: none; transition: transform .12s ease; }
+.sc-group-toggle .ri { flex: none; margin: 0 1px; transition: transform .12s ease; }   /* 16 + 1 + 1 = the 18px icon column */
 .sc-group-head.collapsed .sc-group-toggle .ri { transform: rotate(-90deg); }
 .sc-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-group-n { color: var(--ds-text-3); font-variant-numeric: tabular-nums; }
@@ -2090,7 +2090,7 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 .sc-group-actions button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; background: none; color: var(--ds-text-3); border-radius: 6px; cursor: pointer; }
 .sc-group-actions button:hover { color: var(--ds-text); background: var(--ds-hover); }
 .sc-group-input { flex: 1; min-width: 0; height: 24px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--ds-hover); color: var(--ds-text); font: inherit; font-size: var(--ds-fs-xs); outline: 0; }
-.channel-sidebar-row.sc-in-group { padding-left: 22px !important; }
+/* channels in a group start on the same text line as every other row (12-13: five left edges → two) */
 .sc-group-menu { position: fixed; z-index: 90; width: 240px; padding: 6px; background: var(--ds-overlay); border: 0; border-radius: var(--ds-r-card); box-shadow: var(--ds-shadow); }
 .sc-group-menu-title { padding: 6px 10px 4px; color: var(--ds-text-3); font-size: var(--ds-fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-group-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: var(--ds-r-row);

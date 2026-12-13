@@ -296,7 +296,7 @@
 }
 
 .session-role-pill {
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     padding: 1px 6px;
     border-radius: var(--radius-sm);
     background: var(--accent-soft);
@@ -491,7 +491,7 @@
 }
 
 .session-draft-meta {
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     color: color-mix(in srgb, var(--text-dim) 88%, transparent);
     margin-left: auto;
     white-space: nowrap;
@@ -606,7 +606,7 @@
     align-items: center;
     padding: 1px 7px;
     border-radius: var(--radius-full);
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     font-weight: var(--fw-medium);
     color: var(--text-muted);
     background: var(--white-06);

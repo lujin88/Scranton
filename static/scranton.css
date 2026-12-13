@@ -69,7 +69,7 @@ body { font-family: var(--sc-font); color: var(--text); }
 .sc-team-btn { position: relative; display: none; }
 .sc-team-badge {
     position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px;
-    padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 16px; font-weight: 700;
+    padding: 0 4px; border-radius: 8px; font-size: var(--ds-fs-xs); line-height: 16px; font-weight: 700;
     background: var(--accent); color: var(--text-on-accent);
 }
 .sc-team-badge.hidden { display: none; }
@@ -264,7 +264,7 @@ footer {
 .team-avatar { width: 26px; height: 26px; border-radius: 7px; }
 .team-avatar.has-pic img { border-radius: 7px; }
 .team-name { font-size: 13px; }
-.team-state { font-size: 11.5px; }
+.team-state { font-size: var(--ds-fs-xs); }
 #sc-center > footer #input-row { margin-left: 0; margin-right: 0; }
 /* DMs keep the same tools and quick @ as channels and threads (Lu, 11-11: "两边要保持一致"). */
 
@@ -360,7 +360,7 @@ main#timeline { padding: 12px 0 8px; }
 .sc-ts-avatars { display: inline-flex; }
 .sc-ts-av {
     width: 20px; height: 20px; border-radius: 6px; overflow: hidden; display: grid; place-items: center;
-    background: var(--bg-elevated); border: 2px solid var(--bg); margin-left: -6px; font-size: 10px; font-weight: 700;
+    background: var(--bg-elevated); border: 2px solid var(--bg); margin-left: -6px; font-size: var(--ds-fs-xs); font-weight: 700;
 }
 .sc-ts-av:first-child { margin-left: 0; }
 .sc-ts-av img { width: 100%; height: 100%; object-fit: cover; }
@@ -380,7 +380,7 @@ body.sc-thread-open #sc-thread { display: flex; }
 }
 .sc-ttab.active { background: var(--bg-elevated); color: var(--text); }
 .sc-ttab-label { overflow: hidden; text-overflow: ellipsis; }
-.sc-ttab-x { opacity: 0.6; font-size: 11px; padding: 0 2px; }
+.sc-ttab-x { opacity: 0.6; font-size: var(--ds-fs-xs); padding: 0 2px; }
 .sc-ttab-x:hover { opacity: 1; }
 .sc-thread-close { border: 0; background: none; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
 .sc-thread-close:hover { background: var(--bg-elevated); color: var(--text); }
@@ -448,7 +448,7 @@ body.sc-thread-open #sc-thread { display: flex; }
     margin-top: 12px; padding: 8px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
 }
 .sc-card-btn:hover { color: var(--text-on-accent); }
-.sc-card-x { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: none; color: var(--text-dim); cursor: pointer; font-size: 14px; }
+.sc-card-x { position: absolute; top: 9px; right: 9px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--text-dim); cursor: pointer; font-size: 14px; }
 .sc-card-x:hover { background: var(--border-strong); color: var(--text); }
 @media (max-width: 760px) { #sc-banners { left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom)); width: auto; } }
 
@@ -768,14 +768,14 @@ body.sc-dragging-teammate .channel-sidebar-row { outline: 1px dashed var(--borde
 .sc-hash { width: 18px; text-align: center; color: var(--text-system); font-size: 15px; font-weight: 400; flex-shrink: 0; }
 .channel-sidebar-row.active .sc-hash { color: var(--text-dim) !important; }
 .channel-sidebar-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-dm-avatar { width: 22px !important; height: 22px !important; flex-shrink: 0; }
+.sc-dm-avatar { width: 20px; height: 20px; flex-shrink: 0; margin: 0 -1px; }   /* centred on the 18px icon column, name on the text line */
 .sc-dm-avatar img, .sc-dm-avatar svg { border-radius: 6px; }
 /* section headers: the whole line toggles */
 .sc-section-header {
     display: flex; align-items: center; gap: 4px; padding: 0 !important;
 }
 .sc-section-toggle {
-    flex: 1; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 6px;
+    flex: 1; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px;
     border: 0; border-radius: 8px; background: none; font: inherit; font-weight: 500 !important; text-align: left; cursor: pointer;
 }
 .sc-section-toggle:hover { background: rgba(var(--ink), 0.05); color: var(--text); }
@@ -790,7 +790,7 @@ body.sc-dragging-teammate .channel-sidebar-row { outline: 1px dashed var(--borde
 .channel-sidebar-row-actions svg { width: 14px; height: 14px; }
 /* unread count pills */
 .channel-sidebar-row-unread, .sc-badge {
-    min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 11px; font-weight: 700;
+    min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: var(--ds-fs-xs); font-weight: 700;
     display: inline-grid; place-items: center; background: var(--accent); color: var(--text-on-accent);
 }
 /* top bar + account chip */
@@ -954,7 +954,7 @@ body.sc-sidebar-collapsed #sc-banners.in-sidebar { display: none; }
 }
 .sc-prof-av > img, .sc-prof-av > .sc-me-initial { width: 100%; height: 100%; object-fit: cover; display: grid; place-items: center; }
 .sc-prof-av > span:last-child {
-    position: absolute; inset: auto 0 0 0; height: 24px; display: grid; place-items: center; font-size: 11px; font-weight: 600;
+    position: absolute; inset: auto 0 0 0; height: 24px; display: grid; place-items: center; font-size: var(--ds-fs-xs); font-weight: 600;
     background: rgba(0, 0, 0, 0.6); color: #fff; opacity: 0; transition: opacity 0.12s;
 }
 .sc-prof-av:hover > span:last-child, .sc-prof-av:focus-visible > span:last-child { opacity: 1; }
@@ -1157,7 +1157,7 @@ body.sc-in-dm #mention-toggles-row > #sc-attach-btn { display: grid !important; 
 /* Remix icons */
 .ri-wrap { display: inline-grid; place-items: center; line-height: 0; }
 .ri { flex-shrink: 0; }
-.sc-chevron.ri-wrap { width: 16px; height: 16px; transition: transform 0.15s ease; }
+.sc-chevron.ri-wrap { width: 16px; height: 16px; margin: 0 1px; transition: transform 0.15s ease; }
 .sc-section-header.sc-closed .sc-chevron { transform: rotate(-90deg); }
 /* Direct messages: remove from list */
 .sc-dm-row { position: relative; }
@@ -1272,7 +1272,7 @@ body.sc-in-dm #mention-toggles-row > #sc-attach-btn { display: grid !important; 
 /* Connections: logo · name + plan · default model · status · account button */
 .sc-conn-r { gap: 16px; }
 .sc-conn-model { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
-.sc-conn-model span { font-size: 11px; color: var(--text-dim); }
+.sc-conn-model span { font-size: var(--ds-fs-xs); color: var(--text-dim); }
 .sc-conn-model select { width: 180px; height: 32px; padding: 0 28px 0 10px; border-radius: 8px; background: var(--tone-23); border: 1px solid var(--tone-33); color: var(--text); font: inherit; font-size: 13px; }
 .sc-conn-r .sc-pill { flex-shrink: 0; }
 .sc-conn-r .sc-btn { flex-shrink: 0; min-width: 120px; }
@@ -1313,7 +1313,7 @@ body.sc-in-dm #mention-toggles-row > #sc-attach-btn { display: grid !important; 
 .sc-conn-hd, .sc-conn-r { grid-template-columns: 36px minmax(0, 1fr) 180px 136px; }
 .sc-conn-hd span:nth-child(1) { grid-column: 3; }
 .sc-conn-txt b { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.sc-conn-txt b .sc-pill { font-size: 11px; font-weight: 600; padding: 1px 8px; }
+.sc-conn-txt b .sc-pill { font-size: var(--ds-fs-xs); font-weight: 600; padding: 1px 8px; }
 .sc-conn-hd span { justify-self: start; }
 
 /* ================= Layout v2 (Grok Bot style): no top bar, fewer lines ================= */
