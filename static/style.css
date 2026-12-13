@@ -181,7 +181,7 @@ header h1 {
     border-radius: var(--radius-xl);
     background: var(--white-08);
     color: var(--text-dim);
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 500;
     line-height: 1;
     text-decoration: none;
@@ -428,7 +428,7 @@ header h1 {
     border-radius: var(--radius-md);
     color: var(--text-dim);
     padding: 4px 10px;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-family: inherit;
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
@@ -544,7 +544,7 @@ header h1 {
 
 .channel-support {
     color: #f472b6;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
@@ -571,7 +571,7 @@ header h1 {
     align-items: center;
     gap: 6px;
     color: var(--info);
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
@@ -854,7 +854,7 @@ main#timeline {
 
 /* Hover hint — pin/reply buttons */
 .todo-hint {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -883,7 +883,7 @@ main#timeline {
 /* --- Delete button (hover action) --- */
 
 .delete-btn {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1043,7 +1043,7 @@ main#timeline {
     border: none;
     color: var(--text-dim);
     font-family: inherit;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1075,7 +1075,7 @@ main#timeline {
 .reply-preview-label {
     color: var(--accent);
     font-weight: 600;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     text-transform: uppercase;
     flex-shrink: 0;
 }
@@ -1287,7 +1287,7 @@ main#timeline {
 .channel-unread-dot {
     background: var(--pending);
     color: var(--text-on-accent);
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     font-weight: 700;
     min-width: 16px;
     height: 16px;
@@ -1677,7 +1677,7 @@ body.channels-in-sidebar #channel-bar {
 .rules-remind-btn {
     margin-left: auto;
     font-family: inherit;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     padding: 3px 10px;
     border-radius: var(--radius-sm);
@@ -1773,7 +1773,7 @@ body.channels-in-sidebar #channel-bar {
 .rules-group-header.archived::before,
 .jobs-group-header.collapsible::before {
     content: '▾ ';
-    font-size: 9px;
+    font-size: var(--ds-fs-xs);
 }
 
 .rules-group-header.archived.collapsed::before,
@@ -1946,7 +1946,7 @@ body.channels-in-sidebar #channel-bar {
 
 .rule-edit-actions button {
     font-family: inherit;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     padding: 3px 10px;
     border-radius: var(--radius-sm);
@@ -1990,7 +1990,7 @@ body.channels-in-sidebar #channel-bar {
     right: -4px;
     background: var(--pending);
     color: var(--text-on-accent);
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     font-weight: 700;
     min-width: 16px;
     height: 16px;
@@ -2012,7 +2012,7 @@ body.channels-in-sidebar #channel-bar {
 /* Permanent message-id badge, shown just after the time as "15:49:04 | #2442".
    The id is the same number agents use to reference messages. */
 .msg-num {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     opacity: 0.75;
     font-variant-numeric: tabular-nums;
 }
@@ -2191,7 +2191,7 @@ body.channels-in-sidebar #channel-bar {
 }
 
 .proposal-pill {
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2271,7 +2271,7 @@ body.channels-in-sidebar #channel-bar {
 .proposal-dismiss:hover { color: var(--text); border-color: var(--text-dim); }
 
 .proposal-status-resolved {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
     font-style: italic;
     margin-top: 6px;
@@ -2305,7 +2305,7 @@ body.channels-in-sidebar #channel-bar {
 
 .summary-pill {
     display: inline-block;
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -2317,7 +2317,7 @@ body.channels-in-sidebar #channel-bar {
 }
 
 .summary-author {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 500;
 }
 
@@ -2393,7 +2393,7 @@ body.channels-in-sidebar #channel-bar {
     position: absolute;
     top: -6px;
     right: -6px;
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     font-weight: 700;
     min-width: 18px;
     height: 18px;
@@ -2441,7 +2441,7 @@ body.channels-in-sidebar #channel-bar {
     border-radius: var(--radius-full);
     padding: 3px 10px;
     color: var(--text-dim);
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -2465,7 +2465,7 @@ body.channels-in-sidebar #channel-bar {
     border-radius: var(--radius-sm);
     color: var(--text-dim);
     font-family: inherit;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     padding: 2px 8px;
     cursor: pointer;
     opacity: 0;
@@ -2655,7 +2655,7 @@ pre:hover .code-copy-btn { opacity: 1; }
 
 .agent-role-label {
     display: block;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     color: var(--text-dim);
     text-transform: uppercase;
@@ -2713,7 +2713,7 @@ pre:hover .code-copy-btn { opacity: 1; }
 
 .role-tag {
     margin-left: 4px;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     opacity: 0.7;
 }
 
@@ -2725,7 +2725,7 @@ pre:hover .code-copy-btn { opacity: 1; }
     border: none;
     padding: 0;
     border-radius: var(--radius-md);
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
     cursor: pointer;
     opacity: 0;
@@ -2775,7 +2775,7 @@ pre:hover .code-copy-btn { opacity: 1; }
 
 .bubble-role-picker .role-preset-chip {
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     border-radius: 10px;
 }
 
@@ -2791,7 +2791,7 @@ pre:hover .code-copy-btn { opacity: 1; }
     border: 1px solid var(--white-10);
     background: rgba(0, 0, 0, 0.2);
     color: var(--text);
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-family: inherit;
     outline: none;
     box-sizing: border-box;
@@ -2823,7 +2823,7 @@ pre:hover .code-copy-btn { opacity: 1; }
 .pill-popover-section:last-child { margin-bottom: 0; }
 .pill-popover-label {
     display: block;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     color: var(--text-dim);
     text-transform: uppercase;
@@ -2863,7 +2863,7 @@ pre:hover .code-copy-btn { opacity: 1; }
     gap: 6px;
 }
 .pill-popover-roles .pill-role-chip {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     padding: 4px 10px;
 }
 /* Custom role chip — trash inside, confirm mode */
@@ -2980,7 +2980,7 @@ pre:hover .code-copy-btn { opacity: 1; }
     border-radius: var(--radius-md);
     color: var(--text-dim);
     padding: 4px 10px;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-family: inherit;
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
@@ -3070,7 +3070,7 @@ a.file-attachment:hover { border-color: var(--accent); }
 .file-download-icon { flex-shrink: 0; color: var(--text-dim); }
 .file-attachment:hover .file-download-icon { color: var(--text); }
 .file-attachment-name { font-size: 13px; }
-.file-attachment-detail { font-size: 11px; color: var(--text-muted); }
+.file-attachment-detail { font-size: var(--ds-fs-xs); color: var(--text-muted); }
 .attachment-status { font-size: 12px; color: var(--text-muted); margin: 6px 0; }
 .attachment-status:empty { display: none; }
 #attachments .attachment-preview, .job-attachments .attachment-preview {
@@ -3100,7 +3100,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     color: var(--text-on-accent);
     border: none;
     border-radius: var(--radius-full);
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -3378,7 +3378,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     line-height: 1;
     transition: background 0.1s, color 0.1s;
 }
@@ -3437,7 +3437,7 @@ a.file-attachment:hover { border-color: var(--accent); }
 .sched-relative-fields.hidden { display: none; }
 
 .sched-pop-error {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     color: var(--warning);
     padding: 0 16px 4px;
 }
@@ -3485,7 +3485,7 @@ a.file-attachment:hover { border-color: var(--accent); }
 .sched-pop-submit:hover { opacity: 0.85; }
 
 .input-hint {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
     margin-top: 6px;
 }
@@ -3522,10 +3522,10 @@ a.file-attachment:hover { border-color: var(--accent); }
 
 .schedules-icon { flex-shrink: 0; opacity: 0.7; }
 .schedules-count { font-weight: 500; color: var(--text); font-size: 12px; }
-.schedules-next { font-size: 11px; opacity: 0.7; }
+.schedules-next { font-size: var(--ds-fs-xs); opacity: 0.7; }
 .schedules-see-all {
     margin-left: auto;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
     color: var(--accent);
     cursor: pointer;
@@ -3572,7 +3572,7 @@ a.file-attachment:hover { border-color: var(--accent); }
 .schedule-interval {
     flex-shrink: 0;
     color: var(--text-dim);
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
 }
 .schedule-toggle {
     flex-shrink: 0;
@@ -3939,7 +3939,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     gap: 8px;
 }
 .hg-loc {
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     font-weight: 400;
     color: var(--text-dim, #6a6a80);
     opacity: 0.7;
@@ -3951,7 +3951,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     margin: 0 0 10px;
 }
 .hg-module-tip {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     line-height: 1.5;
     color: rgba(106, 106, 128, 0.7);
     margin: 8px 0 0;
@@ -3973,7 +3973,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     border-radius: 99px;
     background: var(--bg-subtle, rgba(255,255,255,0.04));
     border: 1px solid transparent;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 500;
     flex-shrink: 0;
 }
@@ -3984,7 +3984,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     flex-shrink: 0;
 }
 .hg-mock-label {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim, #6a6a80);
     line-height: 1.4;
 }
@@ -4037,7 +4037,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     min-width: 0;
 }
 .hg-mock-sender {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 600;
 }
 .hg-mock-text {
@@ -4053,7 +4053,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     background: rgba(124, 58, 237, 0.1);
     border: 1px solid rgba(124, 58, 237, 0.5);
     border-radius: 4px;
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     color: rgba(167, 139, 250, 0.9);
     font-weight: 500;
     white-space: nowrap;
@@ -4090,13 +4090,13 @@ a.file-attachment:hover { border-color: var(--accent); }
 .hg-mock-panel-badge {
     background: var(--accent, #7c3aed);
     color: #fff;
-    font-size: 9px;
+    font-size: var(--ds-fs-xs);
     padding: 1px 5px;
     border-radius: 99px;
     font-weight: 700;
 }
 .hg-mock-panel-counter {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     font-weight: 400;
     color: var(--text-dim);
     opacity: 0.7;
@@ -4126,7 +4126,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     gap: 4px;
 }
 .hg-mock-toggle {
-    font-size: 9px;
+    font-size: var(--ds-fs-xs);
     padding: 2px 6px;
     border-radius: 3px;
     background: var(--white-06);
@@ -4176,7 +4176,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     flex: 1;
 }
 .hg-mock-rule-badge {
-    font-size: 9px;
+    font-size: var(--ds-fs-xs);
     padding: 1px 6px;
     border-radius: 3px;
     background: rgba(251, 191, 36, 0.15);
@@ -4209,7 +4209,7 @@ a.file-attachment:hover { border-color: var(--accent); }
 }
 .hg-mock-session-info { display: flex; flex-direction: column; gap: 1px; }
 .hg-mock-session-name { font-size: 12px; font-weight: 600; color: var(--text); }
-.hg-mock-session-desc { font-size: 10px; color: var(--text-dim); }
+.hg-mock-session-desc { font-size: var(--ds-fs-xs); color: var(--text-dim); }
 
 /* Custom session callout */
 .hg-custom-session {
@@ -4218,7 +4218,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     background: var(--accent-soft, rgba(124, 58, 237, 0.15));
     border: 1px solid rgba(124, 58, 237, 0.25);
     border-radius: 8px;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     line-height: 1.5;
     color: var(--text-dim);
 }
@@ -4242,7 +4242,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     margin-top: 1px;
 }
 .hg-mock-schedule-info {
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     line-height: 1.5;
     color: var(--text-dim);
 }
@@ -4255,17 +4255,17 @@ a.file-attachment:hover { border-color: var(--accent); }
     border: 1px solid var(--border-subtle);
     border-radius: 6px;
     margin-top: 6px;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
 }
 .hg-mock-sched-entry .hg-sched-time {
     font-weight: 600;
     color: var(--text);
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     flex-shrink: 0;
 }
 .hg-mock-sched-entry .hg-sched-recur {
-    font-size: 9px;
+    font-size: var(--ds-fs-xs);
     color: var(--accent);
     background: var(--accent-soft);
     padding: 1px 5px;
@@ -4284,7 +4284,7 @@ a.file-attachment:hover { border-color: var(--accent); }
 .hg-mock-ch {
     padding: 4px 12px;
     border-radius: 4px;
-    font-size: 11px;
+    font-size: var(--ds-fs-xs);
     color: var(--text-dim);
     background: var(--bg-subtle);
 }
@@ -4305,7 +4305,7 @@ a.file-attachment:hover { border-color: var(--accent); }
     left: 50%;
     transform: translateX(-50%);
     z-index: 10002;
-    font-size: 10px;
+    font-size: var(--ds-fs-xs);
     color: rgba(150, 150, 170, 0.4);
     pointer-events: none;
     animation: hgFadeIn 0.5s ease 0.4s both;
