@@ -18,6 +18,7 @@ Lu's own sessions are not launched by Scranton and are not touched.
 
 from __future__ import annotations
 
+from safe_io import atomic_write
 import json
 import os
 import re
@@ -142,7 +143,7 @@ def launch_args(cfg: dict, agent: str, provider: str, data_dir: Path) -> list[st
         hook = stop_hook(cfg, agent)
         if hook:
             body["hooks"] = hook
-        f.write_text(json.dumps(body, ensure_ascii=False, indent=1), "utf-8")
+        atomic_write(f, json.dumps(body, ensure_ascii=False, indent=1))
         return ["--settings", str(f)]
     if provider == "codex":
         return codex_args(allow, found)

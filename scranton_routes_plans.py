@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from pathlib import Path
+from safe_io import atomic_write
 import asyncio
 import json
 import re as _re
@@ -57,7 +58,7 @@ def _model_fb_load() -> dict:
 def _model_fb_save(d: dict) -> None:
     A = _app()
     A._MODEL_FB.parent.mkdir(parents=True, exist_ok=True)
-    A._MODEL_FB.write_text(json.dumps(d, indent=1), "utf-8")
+    atomic_write(A._MODEL_FB, json.dumps(d, indent=1))
 
 
 def _current_model(base: str) -> tuple[str, str]:

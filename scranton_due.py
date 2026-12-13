@@ -14,6 +14,8 @@ import re
 import time
 from pathlib import Path
 
+from safe_io import atomic_write, load_json
+
 DUE_RE = re.compile(r"(?:交|due|deliver(?:y)?|ETA)\s*[:：]?\s*(?:by\s*)?([01]?\d|2[0-3])[:：]([0-5]\d)", re.I)
 DUE_BEFORE_RE = re.compile(r"([01]?\d|2[0-3])[:：]([0-5]\d)\s*(?:前|之前)\s*交")
 MENTION_RE = re.compile(r"@([A-Za-z0-9_-]+)")
@@ -39,15 +41,12 @@ class DueBook:
     def __init__(self, path: Path, assigners: tuple[str, ...] = ("pm",)):
         self.path = Path(path)
         self.assigners = {a.lower() for a in assigners}
-        try:
-            self.items: dict[str, dict] = json.loads(self.path.read_text("utf-8"))
-        except (OSError, ValueError):
-            self.items = {}
+        self.items: dict[str, dict] = load_json(self.path, {})
 
     def _save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.items, ensure_ascii=False), "utf-8")
+            atomic_write(self.path, json.dumps(self.items, ensure_ascii=False))
         except OSError:
             pass
 
