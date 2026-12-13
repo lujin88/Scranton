@@ -184,3 +184,11 @@ Her own headings in the sidebar, below the ungrouped channels: `.sc-group-head` 
 - Weights: 400, 500, 600. 700 only for a one-letter avatar initial.
 - Sizes drawn as pictures (#, initials, empty-state marks) are not type and keep their own size.
 - Sidebar: icon column at x=22 (18 wide), text at x=50 for every row; DM avatars 20px centred on the icon column.
+
+## One set of tokens (12-13)
+
+Only `--ds-*` exists. The old `--space-*`, `--radius-*`, `--fs-*`, `--fw-*`, `--lh-*` and the sidebar's size/weight
+`--sb-*` names were replaced by their `--ds-*` step and deleted. Radius 4/6/8 → `--ds-r-control`, 12 → `--ds-r-card`.
+`--sb-padding`, `--sb-card-border-*` and `--sb-motion-fast` stay (sidebar-only, no `--ds-*` equivalent yet).
+Spacing: 1.5/3/5/7/9/11/18px snapped to 2/4/4/8/8/12/16. Values of 20px and more are layout offsets and are
+still in tests/design_lint_baseline.json, to be moved onto the scale one screen at a time.
