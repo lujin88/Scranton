@@ -612,6 +612,8 @@ async def _sc_board_tick() -> None:
         A.store.add("Scranton", text, channel=ch, reply_to=reply_to)
     for ch, text in A._sc_lessons_tick():
         A.store.add("Scranton", text, channel=ch)
+    for ch, text, mid in A._sc_unanswered_pokes(time.time()):
+        A.store.add("Scranton", text, channel=ch, reply_to=mid)
     reps = await asyncio.to_thread(scranton_board.housekeeping, mcp_bridge.BOARD, A._pr_state, None, A._paused_channels())
     # What Lu said that nobody took for 15 minutes: one note to the PM per channel, at most every 45.
     said, via = A._sc_said(), A._mentions_from()

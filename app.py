@@ -3333,7 +3333,54 @@ async def scranton_spec_line(request: Request):
     return JSONResponse({"ok": True, "lines": len(new)})
 
 
-_WAITS_LU_RX = _re.compile(r"等\s*(?:Lu|你)|Lu\s*(?:填|点|合|看|选|回)|需要\s*Lu|给\s*Lu\s*看")
+_WAITS_LU_RX = _re.compile(r"等\s*(?:Lu|你|她)|Lu\s*(?:填|点|合|看|选|回)|需要\s*Lu|给\s*Lu\s*看")
+
+
+def _row_spoken(channel: str) -> dict[int, float]:
+    """When anyone on the team (the PM included) last said something naming each row here."""
+    owner = str(room_settings.get("username") or "Lu").lower()
+    with store._lock:
+        msgs = [m for m in store._messages[-6000:] if m.get("channel") == channel]
+    out: dict[int, float] = {}
+    for m in msgs[-1500:]:
+        if str(m.get("sender") or "").lower() in (owner, "scranton", "system"):
+            continue
+        for i in _row_ids(str(m.get("text") or "")):
+            out[i] = max(out.get(i, 0.0), float(m.get("timestamp") or 0))
+    return out
+
+
+_UNANSWERED = Path(__file__).parent / "data" / "lu-unanswered.json"
+
+
+def _sc_unanswered_pokes(now: float) -> list[tuple[str, str, int]]:
+    """Lu asked about a row and nobody on the team has said a word about it for 30 minutes: tell the
+    PM once (12-14: row 124, "？？问题是什么" sat unanswered for two days while the row kept coming
+    back to her list)."""
+    import mcp_bridge
+    if mcp_bridge.BOARD is None:
+        return []
+    from safe_io import atomic_write, load_json
+    told = set(load_json(_UNANSWERED, []))
+    out = []
+    for ch in _project_channels():
+        if ch in _paused_channels():
+            continue
+        asked, spoken = _lu_answered(ch), _row_spoken(ch)
+        for r in mcp_bridge.board_view(ch):
+            rid = int(r.get("id") or 0)
+            if r.get("state") in ("live", "later") or rid not in asked:
+                continue
+            ts, mid = asked[rid]
+            if mid in told or ts <= spoken.get(rid, 0.0) or now - ts < 1800 or now - ts > 7 * 86400:
+                continue
+            m = store.get_by_id(mid) or {}
+            said = str(m.get("text") or "").replace("\n", " ")[:120]
+            out.append((ch, f"@pm 行 {rid}：Lu 在 #{mid} 问了，{int((now - ts) // 60)} 分钟没人回：「{said}」。现在回她一句，或交给能回答的人。", mid))
+            told.add(mid)
+    if out:
+        atomic_write(_UNANSWERED, json.dumps(sorted(told)[-2000:]))
+    return out
 
 
 def _lu_answered(channel: str) -> dict[int, tuple[float, int]]:
@@ -3359,6 +3406,7 @@ async def scranton_attention():
     """Board rows that wait for Lu or are stuck, from every project that is not paused (Activity)."""
     import mcp_bridge, scranton_board
     out = []
+    stuck_team = 0
     if mcp_bridge.BOARD is not None:
         paused = _paused_channels()
         for ch in _project_channels():
@@ -3391,15 +3439,12 @@ async def scranton_attention():
                     if ans[0] and ans[0] >= hers_since:
                         continue          # she has answered; nothing new has been put to her since
                     r = dict(r, state="waiting_lu")
-                if r.get("state") == "stalled":
-                    # She already asked about this stuck row: it is the team's to answer, not hers to ask
-                    # again (12-14: "这个回复了好几遍，为什么一直在，也没继续做"). Off her list for 4 hours
-                    # after she asked; back after that, saying she asked and nothing moved.
-                    ans = answered.get(int(r.get("id") or 0), (0.0, 0))
-                    if ans[0] > last:
-                        if time.time() - ans[0] < scranton_board.STALE_H * 3600:
-                            continue
-                        r = dict(r, note=f"你 {time.strftime('%m-%d %H:%M', time.localtime(ans[0]))} 问过，之后没人动 · {r.get('note', '')}".strip(" ·"))
+                if r.get("state") in ("stalled", "blocked"):
+                    # Her list is only what waits for her (12-14: "很多东西之前已经发过好多遍了，但又不断出现在
+                    # activity 里面"). A row stuck on the team is the PM's: Scranton tells the PM
+                    # (board tick, _sc_unanswered_pokes); it is counted here, not listed.
+                    stuck_team += 1
+                    continue
                 if r.get("state") in ("waiting_lu", "blocked", "stalled"):
                     q = _row_question(r)
                     # A stuck row's message is often an old PM list with other projects' pictures; show it
@@ -3424,7 +3469,8 @@ async def scranton_attention():
         return out2
     lessons = [{"channel": ch, "items": [{**it, "sources": _sources(it)} for it in L.get(ch)["pending"]]}
                for ch in _project_channels() if L is not None and L.get(ch)["pending"]]
-    return JSONResponse({"rows": out, "lessons": lessons, "checks": _sc_checks(), "fresh": dict(room_settings.get("fresh") or {})})
+    return JSONResponse({"rows": out, "lessons": lessons, "checks": _sc_checks(), "fresh": dict(room_settings.get("fresh") or {}),
+                         "stuck_team": stuck_team})
 
 
 @app.get("/api/scranton/said")

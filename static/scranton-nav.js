@@ -787,7 +787,9 @@
             const tiles = document.createElement('div');
             tiles.className = 'sc-ov-tiles sc-inbox-tiles';
             tiles.innerHTML = `<button type="button" class="sc-ov-tile${actKind === 'wait' ? ' on' : ''}" data-state="waiting_lu" data-kind="wait" aria-pressed="${actKind === 'wait'}"><b>${nWait}</b><span>Needs your answer</span></button>`
-                + `<button type="button" class="sc-ov-tile${actKind === 'stuck' ? ' on' : ''}" data-state="blocked" data-kind="stuck" aria-pressed="${actKind === 'stuck'}"><b>${nStuck}</b><span>Stuck or no update</span></button>`
+                // Rows stuck on the team are the PM's, not hers (12-14): only how many, nothing to open.
+                + (nStuck ? `<button type="button" class="sc-ov-tile${actKind === 'stuck' ? ' on' : ''}" data-state="blocked" data-kind="stuck" aria-pressed="${actKind === 'stuck'}"><b>${nStuck}</b><span>Stuck or no update</span></button>`
+                    : `<div class="sc-ov-tile" data-tip="Waiting on the team, not on you. Scranton tells the project manager."><b>${Number(attn.stuck_team || 0)}</b><span>Stuck on the team</span></div>`)
                 + (checks.length ? `<button type="button" class="sc-ov-tile${actKind === 'check' ? ' on' : ''}" data-kind="check" aria-pressed="${actKind === 'check'}"><b>${checks.length}</b><span>Check finished work</span></button>` : '')
                 + (rules.length ? `<button type="button" class="sc-ov-tile${actKind === 'rules' ? ' on' : ''}" data-kind="rules" aria-pressed="${actKind === 'rules'}"><b>${rules.length}</b><span>Rules: keep or drop</span></button>` : '')
                 + (merges.length ? `<button type="button" class="sc-ov-tile${actKind === 'merge' ? ' on' : ''}" data-kind="merge" aria-pressed="${actKind === 'merge'}"><b>${mineToMerge}</b><span>To merge on GitHub</span></button>` : '');
