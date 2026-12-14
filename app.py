@@ -3301,7 +3301,9 @@ def _row_moved(channel: str) -> dict[int, float]:
         msgs = [m for m in store._messages[-6000:] if m.get("channel") == channel]
     out: dict[int, float] = {}
     for m in msgs[-1500:]:
-        if str(m.get("sender") or "").lower() in (owner, "scranton", "system"):
+        # The project manager talking about a row is not the row moving (12-14: agent-monitor row 9
+        # looked alive for two days on PM notes and nudge replies while nobody worked on it).
+        if str(m.get("sender") or "").lower() in (owner, "scranton", "system", "pm"):
             continue
         for i in _row_ids(str(m.get("text") or "")):
             out[i] = max(out.get(i, 0.0), float(m.get("timestamp") or 0))
@@ -3331,7 +3333,54 @@ async def scranton_spec_line(request: Request):
     return JSONResponse({"ok": True, "lines": len(new)})
 
 
-_WAITS_LU_RX = _re.compile(r"等\s*(?:Lu|你)|Lu\s*(?:填|点|合|看|选|回)|需要\s*Lu|给\s*Lu\s*看")
+_WAITS_LU_RX = _re.compile(r"等\s*(?:Lu|你|她)|Lu\s*(?:填|点|合|看|选|回)|需要\s*Lu|给\s*Lu\s*看")
+
+
+def _row_spoken(channel: str) -> dict[int, float]:
+    """When anyone on the team (the PM included) last said something naming each row here."""
+    owner = str(room_settings.get("username") or "Lu").lower()
+    with store._lock:
+        msgs = [m for m in store._messages[-6000:] if m.get("channel") == channel]
+    out: dict[int, float] = {}
+    for m in msgs[-1500:]:
+        if str(m.get("sender") or "").lower() in (owner, "scranton", "system"):
+            continue
+        for i in _row_ids(str(m.get("text") or "")):
+            out[i] = max(out.get(i, 0.0), float(m.get("timestamp") or 0))
+    return out
+
+
+_UNANSWERED = Path(__file__).parent / "data" / "lu-unanswered.json"
+
+
+def _sc_unanswered_pokes(now: float) -> list[tuple[str, str, int]]:
+    """Lu asked about a row and nobody on the team has said a word about it for 30 minutes: tell the
+    PM once (12-14: row 124, "？？问题是什么" sat unanswered for two days while the row kept coming
+    back to her list)."""
+    import mcp_bridge
+    if mcp_bridge.BOARD is None:
+        return []
+    from safe_io import atomic_write, load_json
+    told = set(load_json(_UNANSWERED, []))
+    out = []
+    for ch in _project_channels():
+        if ch in _paused_channels():
+            continue
+        asked, spoken = _lu_answered(ch), _row_spoken(ch)
+        for r in mcp_bridge.board_view(ch):
+            rid = int(r.get("id") or 0)
+            if r.get("state") in ("live", "later") or rid not in asked:
+                continue
+            ts, mid = asked[rid]
+            if mid in told or ts <= spoken.get(rid, 0.0) or now - ts < 1800 or now - ts > 7 * 86400:
+                continue
+            m = store.get_by_id(mid) or {}
+            said = str(m.get("text") or "").replace("\n", " ")[:120]
+            out.append((ch, f"@pm 行 {rid}：Lu 在 #{mid} 问了，{int((now - ts) // 60)} 分钟没人回：「{said}」。现在回她一句，或交给能回答的人。", mid))
+            told.add(mid)
+    if out:
+        atomic_write(_UNANSWERED, json.dumps(sorted(told)[-2000:]))
+    return out
 
 
 def _lu_answered(channel: str) -> dict[int, tuple[float, int]]:
@@ -3357,6 +3406,7 @@ async def scranton_attention():
     """Board rows that wait for Lu or are stuck, from every project that is not paused (Activity)."""
     import mcp_bridge, scranton_board
     out = []
+    stuck_team = 0
     if mcp_bridge.BOARD is not None:
         paused = _paused_channels()
         for ch in _project_channels():
@@ -3365,8 +3415,12 @@ async def scranton_attention():
             moved = _row_moved(ch)
             answered = _lu_answered(ch)
             for r in mcp_bridge.board_view(ch):
-                # no change for 4 hours while it says someone is on it: that is stuck too, said or not
-                last = max(float(r.get("at") or 0), moved.get(int(r.get("id") or 0), 0.0))
+                # no change for 4 hours while it says someone is on it: that is stuck too, said or not.
+                # A note the PM rewrote is not a change when someone else holds the row.
+                who = str(r.get("who") or "").lower()
+                pm_edit = str(r.get("by") or "").lower() == "pm" and who not in ("", "pm")
+                row_at = float(r.get("since") or 0) if pm_edit else float(r.get("at") or 0)
+                last = max(row_at, moved.get(int(r.get("id") or 0), 0.0))
                 quiet = time.time() - last > scranton_board.STALE_H * 3600
                 if r.get("yours"):
                     r = dict(r, state="waiting_lu", note=f"你说这件自己做 · {r.get('note', '')}".strip(" ·"))
@@ -3385,12 +3439,23 @@ async def scranton_attention():
                     if ans[0] and ans[0] >= hers_since:
                         continue          # she has answered; nothing new has been put to her since
                     r = dict(r, state="waiting_lu")
+                if r.get("state") in ("stalled", "blocked"):
+                    # Her list is only what waits for her (12-14: "很多东西之前已经发过好多遍了，但又不断出现在
+                    # activity 里面"). A row stuck on the team is the PM's: Scranton tells the PM
+                    # (board tick, _sc_unanswered_pokes); it is counted here, not listed.
+                    stuck_team += 1
+                    continue
                 if r.get("state") in ("waiting_lu", "blocked", "stalled"):
+                    q = _row_question(r)
+                    # A stuck row's message is often an old PM list with other projects' pictures; show it
+                    # only when it is the maker's own (the card showed Gratula screens on an agent-monitor row).
+                    if q and r.get("state") == "stalled" and str(q.get("sender") or "").lower() != who:
+                        q = None
                     out.append({"channel": ch, "id": r.get("id"), "state": r.get("state"),
                                 "ask": r.get("ask", ""), "who": r.get("who", ""), "note": r.get("note", ""),
                                 "msg": r.get("msg") or 0, "at": last if r.get("state") == "stalled" else (r.get("updated") or r.get("at") or 0),
                                 "since": r.get("since") or r.get("at") or 0, "by": r.get("by", ""),
-                                "link": r.get("link", ""), "due": r.get("due", ""), "q": _row_question(r)})
+                                "link": r.get("link", ""), "due": r.get("due", ""), "q": q})
     out.sort(key=lambda r: -float(r["at"] or 0))
     L = _sc_lessons()
     def _sources(item: dict) -> list[dict]:
@@ -3402,9 +3467,36 @@ async def scranton_attention():
                              "files": [{"name": str(a.get("name") or "file")[:80], "url": a.get("url")} for a in (m.get("attachments") or [])
                                        if isinstance(a, dict) and str(a.get("url", "")).startswith("/uploads/")][:4]})
         return out2
-    lessons = [{"channel": ch, "items": [{**it, "sources": _sources(it)} for it in L.get(ch)["pending"]]}
+    def _asked(ch: str, item: dict) -> dict:
+        """Her question about this line and the answer, shown on the card (12-14: "打字进去好像没有
+        反应": the answer went to the channel, the card looked untouched, so she asked again)."""
+        owner = str(room_settings.get("username") or "Lu").lower()
+        key = f"关于你提的这条偏好「{item.get('text', '')}」"
+        with store._lock:
+            msgs = [m for m in store._messages[-4000:] if m.get("channel") == ch]
+        q = next((m for m in reversed(msgs) if str(m.get("sender") or "").lower() == owner and key in str(m.get("text") or "")), None)
+        if not q:
+            return {}
+        qt = float(q.get("timestamp") or 0)
+        who = str(item.get("by") or "harness").lower()
+        a = next((m for m in msgs if float(m.get("timestamp") or 0) > qt and str(m.get("sender") or "").lower() == who), None)
+        return {"asked": {"id": q.get("id"), "time": qt, "text": str(q.get("text") or "").split("」：", 1)[-1][:300]},
+                "answer": {"id": a.get("id"), "time": a.get("timestamp"), "sender": a.get("sender"), "text": str(a.get("text") or "")[:1200]} if a else None}
+
+    def _one_each(items: list) -> list:
+        # the same line proposed twice (two learning runs) shows once
+        seen, out3 = set(), []
+        for it in items:
+            k = str(it.get("text") or "").strip()
+            if k in seen:
+                continue
+            seen.add(k)
+            out3.append(it)
+        return out3
+    lessons = [{"channel": ch, "items": [{**it, "sources": _sources(it), **_asked(ch, it)} for it in _one_each(L.get(ch)["pending"])]}
                for ch in _project_channels() if L is not None and L.get(ch)["pending"]]
-    return JSONResponse({"rows": out, "lessons": lessons, "checks": _sc_checks(), "fresh": dict(room_settings.get("fresh") or {})})
+    return JSONResponse({"rows": out, "lessons": lessons, "checks": _sc_checks(), "fresh": dict(room_settings.get("fresh") or {}),
+                         "stuck_team": stuck_team})
 
 
 @app.get("/api/scranton/said")

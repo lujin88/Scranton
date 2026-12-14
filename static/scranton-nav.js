@@ -456,6 +456,7 @@
     const openProj = new Map();   // project -> open or closed, as you left it (this visit)
     let openRow = '', focusRow = '';   // the board row being answered in Activity
     const rowDraft = new Map();
+    const lessonAsked = new Map();   // lesson id → what she just asked, until the server has it
     const checkGone = new Set();  // results she has just judged, until the server's list catches up
     let actKind = '';             // '' | 'wait' | 'stuck': the tile that is pressed
     const FEW = 6;                // this many items or fewer: every project starts open
@@ -518,7 +519,9 @@
         // box (Lu, 11-19: "让我直接回复，我咋知道是啥东西呢？").
         const question = (r) => {
             const q = r.q;
-            if (!q) return '<div class="sc-inbox-q sc-inbox-q-none">No message is attached to this row. Open the channel to see the work.</div>';
+            if (!q) return r.state === 'stalled'
+                ? '<div class="sc-inbox-q sc-inbox-q-none">Nobody has worked on this since. Ask below: it goes to whoever holds it and to the project manager, and leaves your list for 4 hours.</div>'
+                : '<div class="sc-inbox-q sc-inbox-q-none">No message is attached to this row. Open the channel to see the work.</div>';
             const who = String(q.sender || '').toLowerCase();
             const body = typeof renderMarkdown === 'function' ? renderMarkdown(String(q.text || '')) : esc(String(q.text || ''));
             const pics = (q.files || []).filter((f) => /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(f.url || ''));
@@ -583,7 +586,11 @@
                     // waits or guesses (Lu, 12-02: "not yet 是什么意思？").
                     if (/^还不行[:：]?$/.test(v)) { ta.focus(); if (window.scToast) window.scToast('Say what needs to change, then press Enter.'); return; }
                     if (!v || !window.ws || window.ws.readyState !== 1) { if (window.scToast) window.scToast('Not connected. Try again in a moment.'); return; }
-                    window.ws.send(JSON.stringify({ type: 'message', text: `@${to} 行 ${ids}：${v}`, sender: window.username, channel: r.channel, attachments: [] }));
+                    // Name the project: the same row number lives in several channels (12-14: agent-monitor
+                    // 行 9 and linkedin-post 行 9 were both visual2's and got mixed up). A stuck row wakes
+                    // the PM too, so someone takes it over if the maker doesn't answer.
+                    const also = r.state === 'stalled' && to !== 'pm' ? ' @pm' : '';
+                    window.ws.send(JSON.stringify({ type: 'message', text: `@${to}${also} ${r.channel} 行 ${ids}：${v}`, sender: window.username, channel: r.channel, attachments: [] }));
                     rowDraft.delete(key); openRow = '';
                     all.forEach((x) => rowSeen.add(`${x.channel}|${x.id}|${x.at}`)); LS.set('sc-row-seen', JSON.stringify([...rowSeen].slice(-300)));
                     if (window.scToast) window.scToast(`Sent to #${r.channel}`);
@@ -716,6 +723,10 @@
         };
         const addLesson = (l, ch) => {
             const el = document.createElement('div');
+            // Her question and the answer stay on the card (12-14: "打字进去好像没有反应": the answer
+            // only went to the channel, so the card looked untouched and she asked again).
+            const asked = l.asked || lessonAsked.get(l.id) || null;
+            const hm = (t) => { const d = new Date(Number(t || 0) * 1000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
             el.className = 'sc-inbox-item sc-inbox-lesson unread';
             // Her own words it was drawn from, so she can judge it; the line itself can be reworded
             // before keeping (Lu, 11-19: "我怎么知道它长什么样？我到底怎么决定我要不要 drop 呢？").
@@ -731,6 +742,10 @@
                 + `<button type="button" class="sc-lesson-edit" data-tip="Reword it" aria-label="Reword it">${ic('pencil', 16)}</button></div>`
                 + (src.length ? `<div class="sc-lesson-you">You said</div><ul class="sc-lesson-src">${src.map((m) => `<li><button type="button" class="sc-lesson-jump" data-id="${m.id}" data-tip="Open your message">「${esc(String(m.text).replace(/^@\S+\s*/, '').slice(0, 160))}」</button>`
                     + (m.files || []).filter(pics).map((f) => `<button type="button" class="sc-inbox-q-pic" data-url="${esc(f.url)}"><img src="${esc(f.url)}?w=320" alt="" loading="lazy"></button>`).join('') + `</li>`).join('')}</ul>` : '')
+                + (asked ? `<div class="sc-lesson-thread"><div class="sc-lesson-you">You asked · ${hm(asked.time)}</div><div class="sc-lesson-q">${esc(asked.text)}</div>`
+                    + (l.answer
+                        ? `<div class="sc-lesson-you">${esc(window.scLabelOf ? window.scLabelOf(String(l.answer.sender || '').toLowerCase()) : l.answer.sender)} · ${hm(l.answer.time)}</div><div class="sc-lesson-a">${typeof renderMarkdown === 'function' ? renderMarkdown(String(l.answer.text)) : esc(l.answer.text)}</div>`
+                        : `<div class="sc-lesson-wait">Waiting for ${asker} to answer…</div>`) + `</div>` : '')
                 + `<div class="sc-lesson-ask sc-typebox" hidden><textarea rows="1" maxlength="300" placeholder="Ask ${asker} about it…" aria-label="Ask about this rule"></textarea><button type="button" class="sc-typebox-send sc-lesson-send" disabled data-tip="Send (Enter)" aria-label="Send">${ic('enter', 18)}</button></div>`
                 + `<div class="sc-lesson-foot"><button type="button" class="sc-lesson-link" data-ask="open">Ask about it</button>`
 
@@ -743,7 +758,10 @@
                 window.ws.send(JSON.stringify({ type: 'message', sender: window.username, channel: ch, attachments: [],
                     text: `@${who} 关于你提的这条偏好「${l.text}」：${q}（回答时列出它出自我哪几条消息的编号，带原话。）` }));
                 askIn.value = ''; askBtn.disabled = true; askBox.hidden = true;
-                if (window.scToast) window.scToast(`Asked in #${ch}. The answer comes back there.`);
+                lessonAsked.set(l.id, { time: Date.now() / 1000, text: q });
+                renderInbox();
+                // the answer usually takes under a minute: look again a few times
+                [10, 30, 60, 120].forEach((s) => setTimeout(loadAttention, s * 1000));
             };
             askIn.addEventListener('input', () => { askBtn.disabled = !askIn.value.trim(); });
             askIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(askIn.value.trim()); } });
@@ -781,7 +799,9 @@
             const tiles = document.createElement('div');
             tiles.className = 'sc-ov-tiles sc-inbox-tiles';
             tiles.innerHTML = `<button type="button" class="sc-ov-tile${actKind === 'wait' ? ' on' : ''}" data-state="waiting_lu" data-kind="wait" aria-pressed="${actKind === 'wait'}"><b>${nWait}</b><span>Needs your answer</span></button>`
-                + `<button type="button" class="sc-ov-tile${actKind === 'stuck' ? ' on' : ''}" data-state="blocked" data-kind="stuck" aria-pressed="${actKind === 'stuck'}"><b>${nStuck}</b><span>Stuck or no update</span></button>`
+                // Rows stuck on the team are the PM's, not hers (12-14): only how many, nothing to open.
+                + (nStuck ? `<button type="button" class="sc-ov-tile${actKind === 'stuck' ? ' on' : ''}" data-state="blocked" data-kind="stuck" aria-pressed="${actKind === 'stuck'}"><b>${nStuck}</b><span>Stuck or no update</span></button>`
+                    : `<div class="sc-ov-tile" data-tip="Waiting on the team, not on you. Scranton tells the project manager."><b>${Number(attn.stuck_team || 0)}</b><span>Stuck on the team</span></div>`)
                 + (checks.length ? `<button type="button" class="sc-ov-tile${actKind === 'check' ? ' on' : ''}" data-kind="check" aria-pressed="${actKind === 'check'}"><b>${checks.length}</b><span>Check finished work</span></button>` : '')
                 + (rules.length ? `<button type="button" class="sc-ov-tile${actKind === 'rules' ? ' on' : ''}" data-kind="rules" aria-pressed="${actKind === 'rules'}"><b>${rules.length}</b><span>Rules: keep or drop</span></button>` : '')
                 + (merges.length ? `<button type="button" class="sc-ov-tile${actKind === 'merge' ? ' on' : ''}" data-kind="merge" aria-pressed="${actKind === 'merge'}"><b>${mineToMerge}</b><span>To merge on GitHub</span></button>` : '');
