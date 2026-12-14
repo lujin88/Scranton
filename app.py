@@ -3467,7 +3467,33 @@ async def scranton_attention():
                              "files": [{"name": str(a.get("name") or "file")[:80], "url": a.get("url")} for a in (m.get("attachments") or [])
                                        if isinstance(a, dict) and str(a.get("url", "")).startswith("/uploads/")][:4]})
         return out2
-    lessons = [{"channel": ch, "items": [{**it, "sources": _sources(it)} for it in L.get(ch)["pending"]]}
+    def _asked(ch: str, item: dict) -> dict:
+        """Her question about this line and the answer, shown on the card (12-14: "打字进去好像没有
+        反应": the answer went to the channel, the card looked untouched, so she asked again)."""
+        owner = str(room_settings.get("username") or "Lu").lower()
+        key = f"关于你提的这条偏好「{item.get('text', '')}」"
+        with store._lock:
+            msgs = [m for m in store._messages[-4000:] if m.get("channel") == ch]
+        q = next((m for m in reversed(msgs) if str(m.get("sender") or "").lower() == owner and key in str(m.get("text") or "")), None)
+        if not q:
+            return {}
+        qt = float(q.get("timestamp") or 0)
+        who = str(item.get("by") or "harness").lower()
+        a = next((m for m in msgs if float(m.get("timestamp") or 0) > qt and str(m.get("sender") or "").lower() == who), None)
+        return {"asked": {"id": q.get("id"), "time": qt, "text": str(q.get("text") or "").split("」：", 1)[-1][:300]},
+                "answer": {"id": a.get("id"), "time": a.get("timestamp"), "sender": a.get("sender"), "text": str(a.get("text") or "")[:1200]} if a else None}
+
+    def _one_each(items: list) -> list:
+        # the same line proposed twice (two learning runs) shows once
+        seen, out3 = set(), []
+        for it in items:
+            k = str(it.get("text") or "").strip()
+            if k in seen:
+                continue
+            seen.add(k)
+            out3.append(it)
+        return out3
+    lessons = [{"channel": ch, "items": [{**it, "sources": _sources(it), **_asked(ch, it)} for it in _one_each(L.get(ch)["pending"])]}
                for ch in _project_channels() if L is not None and L.get(ch)["pending"]]
     return JSONResponse({"rows": out, "lessons": lessons, "checks": _sc_checks(), "fresh": dict(room_settings.get("fresh") or {}),
                          "stuck_team": stuck_team})

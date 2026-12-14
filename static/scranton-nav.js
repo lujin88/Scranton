@@ -456,6 +456,7 @@
     const openProj = new Map();   // project -> open or closed, as you left it (this visit)
     let openRow = '', focusRow = '';   // the board row being answered in Activity
     const rowDraft = new Map();
+    const lessonAsked = new Map();   // lesson id → what she just asked, until the server has it
     const checkGone = new Set();  // results she has just judged, until the server's list catches up
     let actKind = '';             // '' | 'wait' | 'stuck': the tile that is pressed
     const FEW = 6;                // this many items or fewer: every project starts open
@@ -722,6 +723,10 @@
         };
         const addLesson = (l, ch) => {
             const el = document.createElement('div');
+            // Her question and the answer stay on the card (12-14: "打字进去好像没有反应": the answer
+            // only went to the channel, so the card looked untouched and she asked again).
+            const asked = l.asked || lessonAsked.get(l.id) || null;
+            const hm = (t) => { const d = new Date(Number(t || 0) * 1000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
             el.className = 'sc-inbox-item sc-inbox-lesson unread';
             // Her own words it was drawn from, so she can judge it; the line itself can be reworded
             // before keeping (Lu, 11-19: "我怎么知道它长什么样？我到底怎么决定我要不要 drop 呢？").
@@ -737,6 +742,10 @@
                 + `<button type="button" class="sc-lesson-edit" data-tip="Reword it" aria-label="Reword it">${ic('pencil', 16)}</button></div>`
                 + (src.length ? `<div class="sc-lesson-you">You said</div><ul class="sc-lesson-src">${src.map((m) => `<li><button type="button" class="sc-lesson-jump" data-id="${m.id}" data-tip="Open your message">「${esc(String(m.text).replace(/^@\S+\s*/, '').slice(0, 160))}」</button>`
                     + (m.files || []).filter(pics).map((f) => `<button type="button" class="sc-inbox-q-pic" data-url="${esc(f.url)}"><img src="${esc(f.url)}?w=320" alt="" loading="lazy"></button>`).join('') + `</li>`).join('')}</ul>` : '')
+                + (asked ? `<div class="sc-lesson-thread"><div class="sc-lesson-you">You asked · ${hm(asked.time)}</div><div class="sc-lesson-q">${esc(asked.text)}</div>`
+                    + (l.answer
+                        ? `<div class="sc-lesson-you">${esc(window.scLabelOf ? window.scLabelOf(String(l.answer.sender || '').toLowerCase()) : l.answer.sender)} · ${hm(l.answer.time)}</div><div class="sc-lesson-a">${typeof renderMarkdown === 'function' ? renderMarkdown(String(l.answer.text)) : esc(l.answer.text)}</div>`
+                        : `<div class="sc-lesson-wait">Waiting for ${asker} to answer…</div>`) + `</div>` : '')
                 + `<div class="sc-lesson-ask sc-typebox" hidden><textarea rows="1" maxlength="300" placeholder="Ask ${asker} about it…" aria-label="Ask about this rule"></textarea><button type="button" class="sc-typebox-send sc-lesson-send" disabled data-tip="Send (Enter)" aria-label="Send">${ic('enter', 18)}</button></div>`
                 + `<div class="sc-lesson-foot"><button type="button" class="sc-lesson-link" data-ask="open">Ask about it</button>`
 
@@ -749,7 +758,10 @@
                 window.ws.send(JSON.stringify({ type: 'message', sender: window.username, channel: ch, attachments: [],
                     text: `@${who} 关于你提的这条偏好「${l.text}」：${q}（回答时列出它出自我哪几条消息的编号，带原话。）` }));
                 askIn.value = ''; askBtn.disabled = true; askBox.hidden = true;
-                if (window.scToast) window.scToast(`Asked in #${ch}. The answer comes back there.`);
+                lessonAsked.set(l.id, { time: Date.now() / 1000, text: q });
+                renderInbox();
+                // the answer usually takes under a minute: look again a few times
+                [10, 30, 60, 120].forEach((s) => setTimeout(loadAttention, s * 1000));
             };
             askIn.addEventListener('input', () => { askBtn.disabled = !askIn.value.trim(); });
             askIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(askIn.value.trim()); } });

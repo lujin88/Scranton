@@ -1914,6 +1914,12 @@ body.sc-report-open #scroll-anchor { display: none !important; }
 .sc-rules-head h4 { margin: 0 0 4px; font-weight: 600; color: var(--ds-text); }
 .sc-rules-head p { margin: 0; max-width: 70ch; color: var(--ds-text-2); font-size: var(--ds-fs-sm); line-height: var(--ds-lh-sm); }
 .sc-lesson-you { margin: 6px 0 0; color: var(--ds-text-3); font-size: var(--ds-fs-xs); font-weight: 600; }
+/* her question and the answer, on the card (12-14) */
+.sc-lesson-thread { margin: var(--ds-2) 0 0; padding: var(--ds-2) var(--ds-3); border-radius: var(--ds-r-control); background: var(--ds-hover); }
+.sc-lesson-thread .sc-lesson-you:first-child { margin-top: 0; }
+.sc-lesson-q, .sc-lesson-a { margin: 2px 0 0; color: var(--ds-text); font-size: var(--ds-fs-sm); line-height: var(--ds-lh-sm); overflow-wrap: anywhere; }
+.sc-lesson-a { max-height: 240px; overflow: auto; }
+.sc-lesson-wait { margin: var(--ds-1) 0 0; color: var(--ds-text-3); font-size: var(--ds-fs-xs); line-height: var(--ds-lh-xs); }
 
 /* ===== 11-19 sweep: everything added to Activity and the overview this week, back on the design
    system (Lu: "这页字体和别人长得不一样"). Body text 14, weights 400/500/600, buttons are .sc-btn
