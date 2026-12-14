@@ -518,7 +518,9 @@
         // box (Lu, 11-19: "让我直接回复，我咋知道是啥东西呢？").
         const question = (r) => {
             const q = r.q;
-            if (!q) return '<div class="sc-inbox-q sc-inbox-q-none">No message is attached to this row. Open the channel to see the work.</div>';
+            if (!q) return r.state === 'stalled'
+                ? '<div class="sc-inbox-q sc-inbox-q-none">Nobody has worked on this since. Ask below: it goes to whoever holds it and to the project manager, and leaves your list for 4 hours.</div>'
+                : '<div class="sc-inbox-q sc-inbox-q-none">No message is attached to this row. Open the channel to see the work.</div>';
             const who = String(q.sender || '').toLowerCase();
             const body = typeof renderMarkdown === 'function' ? renderMarkdown(String(q.text || '')) : esc(String(q.text || ''));
             const pics = (q.files || []).filter((f) => /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(f.url || ''));
@@ -583,7 +585,11 @@
                     // waits or guesses (Lu, 12-02: "not yet 是什么意思？").
                     if (/^还不行[:：]?$/.test(v)) { ta.focus(); if (window.scToast) window.scToast('Say what needs to change, then press Enter.'); return; }
                     if (!v || !window.ws || window.ws.readyState !== 1) { if (window.scToast) window.scToast('Not connected. Try again in a moment.'); return; }
-                    window.ws.send(JSON.stringify({ type: 'message', text: `@${to} 行 ${ids}：${v}`, sender: window.username, channel: r.channel, attachments: [] }));
+                    // Name the project: the same row number lives in several channels (12-14: agent-monitor
+                    // 行 9 and linkedin-post 行 9 were both visual2's and got mixed up). A stuck row wakes
+                    // the PM too, so someone takes it over if the maker doesn't answer.
+                    const also = r.state === 'stalled' && to !== 'pm' ? ' @pm' : '';
+                    window.ws.send(JSON.stringify({ type: 'message', text: `@${to}${also} ${r.channel} 行 ${ids}：${v}`, sender: window.username, channel: r.channel, attachments: [] }));
                     rowDraft.delete(key); openRow = '';
                     all.forEach((x) => rowSeen.add(`${x.channel}|${x.id}|${x.at}`)); LS.set('sc-row-seen', JSON.stringify([...rowSeen].slice(-300)));
                     if (window.scToast) window.scToast(`Sent to #${r.channel}`);

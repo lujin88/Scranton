@@ -3301,7 +3301,9 @@ def _row_moved(channel: str) -> dict[int, float]:
         msgs = [m for m in store._messages[-6000:] if m.get("channel") == channel]
     out: dict[int, float] = {}
     for m in msgs[-1500:]:
-        if str(m.get("sender") or "").lower() in (owner, "scranton", "system"):
+        # The project manager talking about a row is not the row moving (12-14: agent-monitor row 9
+        # looked alive for two days on PM notes and nudge replies while nobody worked on it).
+        if str(m.get("sender") or "").lower() in (owner, "scranton", "system", "pm"):
             continue
         for i in _row_ids(str(m.get("text") or "")):
             out[i] = max(out.get(i, 0.0), float(m.get("timestamp") or 0))
@@ -3365,8 +3367,12 @@ async def scranton_attention():
             moved = _row_moved(ch)
             answered = _lu_answered(ch)
             for r in mcp_bridge.board_view(ch):
-                # no change for 4 hours while it says someone is on it: that is stuck too, said or not
-                last = max(float(r.get("at") or 0), moved.get(int(r.get("id") or 0), 0.0))
+                # no change for 4 hours while it says someone is on it: that is stuck too, said or not.
+                # A note the PM rewrote is not a change when someone else holds the row.
+                who = str(r.get("who") or "").lower()
+                pm_edit = str(r.get("by") or "").lower() == "pm" and who not in ("", "pm")
+                row_at = float(r.get("since") or 0) if pm_edit else float(r.get("at") or 0)
+                last = max(row_at, moved.get(int(r.get("id") or 0), 0.0))
                 quiet = time.time() - last > scranton_board.STALE_H * 3600
                 if r.get("yours"):
                     r = dict(r, state="waiting_lu", note=f"你说这件自己做 · {r.get('note', '')}".strip(" ·"))
@@ -3385,12 +3391,26 @@ async def scranton_attention():
                     if ans[0] and ans[0] >= hers_since:
                         continue          # she has answered; nothing new has been put to her since
                     r = dict(r, state="waiting_lu")
+                if r.get("state") == "stalled":
+                    # She already asked about this stuck row: it is the team's to answer, not hers to ask
+                    # again (12-14: "这个回复了好几遍，为什么一直在，也没继续做"). Off her list for 4 hours
+                    # after she asked; back after that, saying she asked and nothing moved.
+                    ans = answered.get(int(r.get("id") or 0), (0.0, 0))
+                    if ans[0] > last:
+                        if time.time() - ans[0] < scranton_board.STALE_H * 3600:
+                            continue
+                        r = dict(r, note=f"你 {time.strftime('%m-%d %H:%M', time.localtime(ans[0]))} 问过，之后没人动 · {r.get('note', '')}".strip(" ·"))
                 if r.get("state") in ("waiting_lu", "blocked", "stalled"):
+                    q = _row_question(r)
+                    # A stuck row's message is often an old PM list with other projects' pictures; show it
+                    # only when it is the maker's own (the card showed Gratula screens on an agent-monitor row).
+                    if q and r.get("state") == "stalled" and str(q.get("sender") or "").lower() != who:
+                        q = None
                     out.append({"channel": ch, "id": r.get("id"), "state": r.get("state"),
                                 "ask": r.get("ask", ""), "who": r.get("who", ""), "note": r.get("note", ""),
                                 "msg": r.get("msg") or 0, "at": last if r.get("state") == "stalled" else (r.get("updated") or r.get("at") or 0),
                                 "since": r.get("since") or r.get("at") or 0, "by": r.get("by", ""),
-                                "link": r.get("link", ""), "due": r.get("due", ""), "q": _row_question(r)})
+                                "link": r.get("link", ""), "due": r.get("due", ""), "q": q})
     out.sort(key=lambda r: -float(r["at"] or 0))
     L = _sc_lessons()
     def _sources(item: dict) -> list[dict]:

@@ -54,3 +54,30 @@ def test_stuck_row_that_waits_for_her_is_hers(monkeypatch):
     msgs = [{"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 3600, "text": "@pm 行 10：好"}]
     got = _run(monkeypatch, rows, msgs)
     assert got[8] == "waiting_lu" and got[9] == "blocked" and got[10] == "waiting_lu"   # her 行 10 answer is older than the note
+
+
+def test_pm_notes_do_not_keep_a_row_alive(monkeypatch):
+    """12-14: agent-monitor row 9 looked alive on PM note edits while nobody worked on it."""
+    now = time.time()
+    rows = [{"id": 9, "state": "doing", "who": "visual2", "by": "pm", "since": now - 2 * 86400,
+             "at": now - 600, "note": "在做", "ask": "坐下动效"}]
+    msgs = [{"id": 1, "sender": "pm", "channel": "p", "timestamp": now - 300, "text": "行 9 visual2 回来做"}]
+    assert _run(monkeypatch, rows, msgs)[9] == "stalled"
+
+
+def test_maker_message_keeps_a_row_alive(monkeypatch):
+    now = time.time()
+    rows = [{"id": 9, "state": "doing", "who": "visual2", "by": "pm", "since": now - 2 * 86400,
+             "at": now - 600, "note": "在做", "ask": "坐下动效"}]
+    msgs = [{"id": 1, "sender": "visual2", "channel": "p", "timestamp": now - 300, "text": "行 9 熊 3/5 帧"}]
+    assert 9 not in _run(monkeypatch, rows, msgs)
+
+
+def test_asked_stuck_row_leaves_her_list_for_four_hours(monkeypatch):
+    now = time.time()
+    rows = [{"id": 9, "state": "doing", "who": "visual2", "by": "visual2", "since": now - 2 * 86400,
+             "at": now - 86400, "note": "在做", "ask": "坐下动效"}]
+    fresh = [{"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 600, "text": "@visual2 @pm p 行 9：还在做吗"}]
+    assert 9 not in _run(monkeypatch, rows, fresh)
+    old = [{"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 5 * 3600, "text": "@visual2 @pm p 行 9：还在做吗"}]
+    assert _run(monkeypatch, rows, old)[9] == "stalled"
