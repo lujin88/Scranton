@@ -100,4 +100,40 @@ def test_unanswered_question_goes_to_the_pm_once(monkeypatch, tmp_path):
     monkeypatch.setattr(mcp_bridge, "board_view", lambda ch: [{"id": 124, "state": "in_pr"}, {"id": 125, "state": "doing"}])
     first = app._sc_unanswered_pokes(now)
     assert [(c, mid) for c, _, mid in first] == [("p", 5)] and "行 124" in first[0][1]
+    assert "@dev" not in first[0][1]
+    assert app._sc_unanswered_pokes(now) == []
+
+
+def test_unanswered_poke_quote_does_not_wake_the_holder(monkeypatch, tmp_path):
+    """12-15: quoting '@visual2 @pm …还在做吗' as Scranton started visual2 (human-path routing)."""
+    import app, mcp_bridge, router as R
+    now = time.time()
+    msgs = [{"id": 9, "sender": "Lu", "channel": "p", "timestamp": now - 3600,
+             "text": "@visual2 @pm agent-monitor 行 9：还在做吗"}]
+    monkeypatch.setattr(app, "store", _Store(msgs))
+    monkeypatch.setattr(app, "room_settings", {"username": "Lu", "channels": ["p"]})
+    monkeypatch.setattr(app, "_project_channels", lambda: ["p"])
+    monkeypatch.setattr(app, "_paused_channels", lambda: set())
+    monkeypatch.setattr(app, "_UNANSWERED", tmp_path / "u.json")
+    monkeypatch.setattr(mcp_bridge, "BOARD", object())
+    monkeypatch.setattr(mcp_bridge, "board_view", lambda ch: [{"id": 9, "state": "doing", "who": "visual2"}])
+    first = app._sc_unanswered_pokes(now)
+    assert len(first) == 1 and first[0][2] == 9
+    text = first[0][1]
+    assert "@visual2" not in text and text.startswith("@pm")
+    assert R.Router(["pm", "visual2", "dev"]).get_targets("Scranton", text, "p") == ["pm"]
+
+
+def test_unanswered_poke_skips_a_yes(monkeypatch, tmp_path):
+    """A merge/approval is not an unanswered question; waking the PM for '合' burns the plan."""
+    import app, mcp_bridge
+    now = time.time()
+    msgs = [{"id": 8, "sender": "Lu", "channel": "p", "timestamp": now - 3600, "text": "@pm 行 124：合"}]
+    monkeypatch.setattr(app, "store", _Store(msgs))
+    monkeypatch.setattr(app, "room_settings", {"username": "Lu", "channels": ["p"]})
+    monkeypatch.setattr(app, "_project_channels", lambda: ["p"])
+    monkeypatch.setattr(app, "_paused_channels", lambda: set())
+    monkeypatch.setattr(app, "_UNANSWERED", tmp_path / "u.json")
+    monkeypatch.setattr(mcp_bridge, "BOARD", object())
+    monkeypatch.setattr(mcp_bridge, "board_view", lambda ch: [{"id": 124, "state": "in_pr"}])
     assert app._sc_unanswered_pokes(now) == []

@@ -3375,7 +3375,12 @@ def _sc_unanswered_pokes(now: float) -> list[tuple[str, str, int]]:
             if mid in told or ts <= spoken.get(rid, 0.0) or now - ts < 1800 or now - ts > 7 * 86400:
                 continue
             m = store.get_by_id(mid) or {}
-            said = str(m.get("text") or "").replace("\n", " ")[:120]
+            # A yes ("合" / "好") is not a question. And the quote must not keep her @handles:
+            # sender "Scranton" is routed as a human, so "@visual2 @pm …还在做吗" inside the
+            # quote would start visual2 (12-14 Activity cards now @ the holder and @pm).
+            if not _sc_said_mod.asks_back(m.get("text") or ""):
+                continue
+            said = _sc_said_mod.body_of(m.get("text") or "").replace("\n", " ")[:120]
             out.append((ch, f"@pm 行 {rid}：Lu 在 #{mid} 问了，{int((now - ts) // 60)} 分钟没人回：「{said}」。现在回她一句，或交给能回答的人。", mid))
             told.add(mid)
     if out:
