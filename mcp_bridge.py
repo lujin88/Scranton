@@ -454,6 +454,9 @@ def chat_send(
     message, why_not = _picture_check(sender, message, choices, image_path, channel, file_path)
     if why_not:
         return why_not
+    why_not = _ref_first(sender, message, channel, image_path, file_path)
+    if why_not:
+        return why_not
     why_not = (_low_lane_hold(sender, message, channel, reply_id)
                or _digest_hold(sender, message, channel, reply_id)
                or _restate_first(sender, message, channel)
@@ -1960,6 +1963,72 @@ def spec_card(sender: str, channel: str, card: str = "", row: str = "", ctx: Con
 
 
 
+def ref_card(sender: str, channel: str, row: str, refs: str = "", learn: str = "", ctx: Context | None = None) -> str:
+    """参考卡: references first, then make (Lu, 12-15: 不做调研直接做，一般都做得很差).
+    Before the first version of any picture, page, slide or motion on a board row: find 1–3
+    references (motion: start from Duolingo; screens: Mobbin or Refero), and write
+    refs = one per line: where it is (link, file, screen, #id) + what it does well;
+    learn = 3–6 lines, each one thing we take and how to check it (no taste words).
+    Leave refs and learn empty to read the row's card. Saving also posts the card in the channel,
+    so Lu can see what we learned before anything is made. A maker's first picture or video for a
+    row is not sent until the row has a card."""
+    sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
+    if err:
+        return err
+    import scranton_refs
+    channel = str(channel or "").strip() or "general"
+    row = str(row or "").strip().lstrip("#")
+    if not row:
+        return "Error: say which board row (行 N)."
+    if not str(refs or "").strip() and not str(learn or "").strip():
+        return scranton_refs.read(channel, row) or f"No 参考卡 for #{channel} 行 {row} yet."
+    text, err = scranton_refs.write(channel, row, sender, refs, learn)
+    if err:
+        return "Error: " + err
+    store.add(sender, f"行 {row} 参考卡（先学再做）：\n\n" + text.split("\n", 2)[-1].strip(), channel=channel)
+    return "Saved and posted in the channel:\n" + text
+
+
+def _ref_first(sender: str, message: str, channel: str, image_path: str, file_path: str) -> str:
+    """A maker's first picture or video for a row needs that row's 参考卡 (Lu, 12-15)."""
+    import scranton_refs
+    base = _re_mod.sub(r"-\d+$", "", str(sender or "").lower())
+    if base not in scranton_refs.MAKERS or channel.startswith("dm-") or channel in ("general",):
+        return ""
+    media = [p for p in (str(image_path or "") + "\n" + str(file_path or "")).splitlines()
+             if _re_mod.search(r"\.(png|jpe?g|webp|gif|mp4|mov|webm)\s*$", p.strip(), _re_mod.I)]
+    if not media:
+        return ""
+    text = str(message or "")
+    if _re_mod.match(r"\s*无参考[：:]\s*\S{4,}", text):
+        return ""          # an export, a resize, or Lu's own original redrawn as is: said why
+    rows = _re_mod.findall(r"行\s*(\d{1,4})(?!\d)", text[:300])
+    if not rows:
+        return ""
+    missing = [r for r in dict.fromkeys(rows) if not scranton_refs.has(channel, r)]
+    if not missing:
+        return ""
+    # Only a row's first version: rows already in progress when this started (12-15) keep going.
+    try:
+        recent = store.get_recent(1500, channel=channel)
+    except Exception:
+        recent = []
+    done = set()
+    for m in recent:
+        who = _re_mod.sub(r"-\d+$", "", str(m.get("sender") or "").lower())
+        if who in scranton_refs.MAKERS and m.get("attachments"):
+            done.update(_re_mod.findall(r"行\s*(\d{1,4})(?!\d)", str(m.get("text") or "")[:300]))
+    missing = [r for r in missing if r not in done]
+    if not missing:
+        return ""
+    r = missing[0]
+    return (f"Not sent. 行 {r} has no 参考卡 yet (Lu, 12-15: research first, then make). Find 1–3 references "
+            f"(motion: start from Duolingo; screens: Mobbin/Refero), then ref_card(channel=\"{channel}\", row=\"{r}\", "
+            f"refs=..., learn=...): where each is and what it does well, and 3–6 checkable things we take. Then send this again. "
+            f"Only if there is nothing to learn from (an export, a resize, Lu's own original redrawn as is), start the message with "
+            f"「无参考：<why>」.")
+
+
 def _last_channel_of(sender: str) -> str:
     with _last_read_lock:
         return str(_last_read_channel.get(sender) or "")
@@ -1967,7 +2036,7 @@ def _last_channel_of(sender: str) -> str:
 
 _ALL_TOOLS = [
     chat_send, chat_read, chat_resync, chat_join, chat_who, chat_rules, chat_decision,
-    chat_channels, chat_set_hat, chat_claim, chat_summary, chat_propose_job, chat_handoff, chat_board, chat_said, chat_lessons, chat_team,
+    chat_channels, chat_set_hat, chat_claim, chat_summary, chat_propose_job, chat_handoff, chat_board, chat_said, chat_lessons, chat_team, ref_card,
     make_image, spec_card, row_brief,
 ]
 
