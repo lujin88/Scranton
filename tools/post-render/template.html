@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>post</title>
+<style>
+  /* One LinkedIn / X post video, 1080×1350 (4:5). The look comes from what Lu approved:
+     cream paper, hand-drawn art on top, a white chat card under it (Pick 3 #1, 12-13).
+     Motion borrows from Duolingo (ref card in README): the card pops in (small → a little past →
+     settles), words arrive quickly, a progress bar on top shows how far the story is. */
+  :root {
+    --paper: #f7efe2; --ink: #1d1b19; --ink-2: #5b5650; --card: #fffdf9; --accent: #2f5fd0;
+    --font: "Nunito", "SF Pro Rounded", "Avenir Next", "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--paper); }
+  body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1080px; height: 1350px; background: var(--paper); }
+  #paper { position: absolute; inset: 0; background-size: cover; opacity: .9; }
+  #bar { position: absolute; left: 64px; right: 64px; top: 52px; height: 12px; border-radius: 6px; background: rgba(29, 27, 25, .08); overflow: hidden; }
+  #bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--accent); }
+  #series { position: absolute; left: 64px; top: 84px; font-size: 30px; font-weight: 700; color: var(--ink-2); letter-spacing: .02em; }
+  .art { position: absolute; left: 40px; right: 40px; top: 140px; height: 780px; display: flex; align-items: flex-end; justify-content: center; }
+  .art img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 28px; }
+  .card { position: absolute; left: 64px; right: 64px; top: 960px; min-height: 230px; padding: 36px 44px; border-radius: 40px;
+          background: var(--card); box-shadow: 0 10px 40px rgba(60, 40, 10, .10); display: flex; gap: 32px; align-items: center; transform-origin: 30% 50%; }
+  .card .av { flex: none; width: 128px; height: 128px; border-radius: 50%; object-fit: cover; background: #e9e2d6; }
+  .card b { display: block; font-size: 40px; line-height: 52px; font-weight: 800; }
+  .card p { font-size: 46px; line-height: 60px; font-weight: 500; }
+  .card p span { display: inline-block; white-space: pre; }
+  .end { position: absolute; inset: 0; padding: 200px 84px 0; }
+  .end .art-end { position: absolute; right: 48px; bottom: 100px; width: 440px; height: 440px; display: flex; align-items: flex-end; justify-content: flex-end; }
+  .end .art-end img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 28px; }
+  .end h1 { font-size: 78px; line-height: 92px; font-weight: 800; letter-spacing: -.01em; }
+  .end ol { list-style: none; margin-top: 64px; }
+  .end li { display: flex; gap: 28px; font-size: 44px; line-height: 58px; font-weight: 600; margin-bottom: 40px; }
+  .end li em { flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff; font-style: normal;
+               font-size: 36px; line-height: 64px; text-align: center; }
+  #foot { position: absolute; left: 64px; right: 64px; bottom: 56px; display: flex; justify-content: space-between; font-size: 30px; font-weight: 700; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="paper"></div>
+  <div id="bar"><i></i></div>
+  <div id="series"></div>
+  <div id="scenes"></div>
+  <div id="foot"><span id="handle"></span><span id="page"></span></div>
+</div>
+<script>
+// POST is put here by render.mjs: { series, handle, scenes: [{ art, avatar, name, text }], end: { title, points } }
+const POST = window.POST || { series: "", handle: "", scenes: [], end: null };
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
+// Duolingo-like pop: past the mark a little, then settle
+const easeBack = (x) => { x = clamp(x); const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+
+const IN = 0.30;                  // art cross-fade
+const POP = 0.42;                 // card pop
+function sceneLen(s) {             // long lines stay longer; a reader needs about 0.06 s a character
+  return Math.min(4.6, Math.max(2.4, 1.5 + 0.06 * String(s.text || "").length));
+}
+const END_LEN = POST.end ? 1.2 + 0.7 * (POST.end.points || []).length + 1.6 : 0;
+const timeline = []; let t0 = 0;
+for (const s of POST.scenes) { const d = sceneLen(s); timeline.push({ kind: "scene", s, t0, d }); t0 += d; }
+if (POST.end) { timeline.push({ kind: "end", s: POST.end, t0, d: END_LEN }); t0 += END_LEN; }
+window.DURATION = t0;
+
+$("#series").textContent = POST.series || "";
+$("#handle").textContent = POST.handle || "";
+if (POST.paper) $("#paper").style.backgroundImage = `url("${POST.paper}")`;
+
+const box = $("#scenes");
+const els = timeline.map((seg, i) => {
+  const el = document.createElement("div");
+  el.style.cssText = "position:absolute;inset:0;opacity:0";
+  if (seg.kind === "scene") {
+    const words = String(seg.s.text || "").split(/(\s+)/).map((w) => `<span>${w.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`).join("");
+    el.innerHTML = `<div class="art"><img src="${seg.s.art}"></div>
+      <div class="card"><img class="av" src="${seg.s.avatar || ""}"><div><b>${seg.s.name || ""}</b><p>${words}</p></div></div>`;
+  } else {
+    const endArt = seg.s.art || (POST.scenes[0] || {}).art || "";
+    el.innerHTML = `<div class="end">${endArt ? `<div class="art-end"><img src="${endArt}"></div>` : ""}<h1>${seg.s.title || ""}</h1><ol>${(seg.s.points || []).map((p, k) => `<li><em>${k + 1}</em><span>${p}</span></li>`).join("")}</ol></div>`;
+  }
+  box.appendChild(el);
+  return el;
+});
+
+window.seek = function (t) {
+  const total = window.DURATION || 1;
+  $("#bar i").style.width = `${(clamp(t / total) * 100).toFixed(2)}%`;
+  let cur = 0;
+  timeline.forEach((seg, i) => { if (t >= seg.t0) cur = i; });
+  $("#page").textContent = POST.scenes.length ? `${Math.min(cur + 1, timeline.length)} / ${timeline.length}` : "";
+  timeline.forEach((seg, i) => {
+    const el = els[i], local = t - seg.t0;
+    if (i !== cur && !(i === cur - 1 && local - seg.d < IN)) { el.style.opacity = 0; return; }
+    if (i === cur - 1) { el.style.opacity = 1 - easeOut((local - seg.d) / IN); return; }   // the one leaving
+    el.style.opacity = easeOut(local / IN);
+    if (seg.kind === "scene") {
+      const art = el.querySelector(".art img");
+      art.style.transform = `scale(${1.04 - 0.04 * easeOut(local / 1.2)})`;
+      const card = el.querySelector(".card");
+      const p = clamp((local - 0.18) / POP);
+      card.style.opacity = p > 0 ? 1 : 0;
+      card.style.transform = `translateY(${(1 - easeOut(p)) * 40}px) scale(${0.86 + 0.14 * easeBack(p)})`;
+      const words = [...el.querySelectorAll(".card p span")];
+      const per = Math.min(0.07, 0.6 / Math.max(1, words.length));
+      words.forEach((w, k) => { const q = clamp((local - 0.40 - k * per) / 0.16); w.style.opacity = q; w.style.transform = `translateY(${(1 - q) * 10}px)`; });
+    } else {
+      const h = el.querySelector("h1"); const q = easeOut((local - 0.1) / 0.4);
+      h.style.opacity = q; h.style.transform = `translateY(${(1 - q) * 24}px)`;
+      const ea = el.querySelector(".art-end img"); if (ea) { const a = easeOut((local - 0.3) / 0.6); ea.style.opacity = a; ea.style.transform = `translateY(${(1 - a) * 30}px)`; }
+      el.querySelectorAll("li").forEach((li, k) => { const r = clamp((local - 0.8 - 0.7 * k) / 0.4); li.style.opacity = r > 0 ? 1 : 0;
+        li.style.transform = `translateX(${(1 - easeOut(r)) * -30}px) scale(${0.9 + 0.1 * easeBack(r)})`; });
+    }
+  });
+};
+window.seek(0);
+</script>
+</body>
+</html>
