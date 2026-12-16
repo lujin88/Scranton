@@ -464,7 +464,8 @@ def chat_send(
                or _first_review_gate(sender, message, channel)
                or _merge_in_batch(sender, message, choices) or _motion_needs_motion(sender, message, choices, image_path)
                or _github_only_card(sender, message, choices)
-               or _merge_card_gaps(sender, message, choices))
+               or _merge_card_gaps(sender, message, choices)
+               or _merge_card_stale(sender, message))
     if why_not:
         return why_not
     moved = ""
@@ -1418,6 +1419,27 @@ def _merge_card_gaps(sender: str, message: str, choices) -> str:
     return (f"Not sent. A merge card tells {owner} what she is approving, in this order: what goes live, how to undo it, "
             f"what was not checked, who signed, the picture. Add on their own lines: " + " and ".join(missing)
             + ". Write what is true, not what sounds safe: an honest 没验 line is the point.")
+
+
+def _merge_card_stale(sender: str, message: str) -> str:
+    """A merge card to Lu whose PR is behind main on the very pages it shows: its pictures are of an
+    old version (12-14, PR #280: "Gratula 这稿是旧的呀，所以最新稿呢？这个版本总是反复横跳")."""
+    import scranton_merges
+    owner = _owner_name()
+    text = str(message or "")
+    if not owner or sender.lower() in ("scranton", "system", owner.lower()):
+        return ""
+    if not _re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I):
+        return ""
+    if not _re_mod.search(r"合|merge", text, _re_mod.I):
+        return ""
+    url = scranton_merges.pr_url(text)
+    why = scranton_merges.stale_pictures(url) if url else ""
+    if not why:
+        return ""
+    return (f"Not sent. {url} is {why}: the pictures on this card show an old version of those pages. "
+            f"Have the maker merge main into the branch (or rebase), push, get QA and visual QA to sign the new HEAD, "
+            f"re-take the before/after pictures from that HEAD, then send the card.")
 
 
 def _github_only_card(sender: str, message: str, choices) -> str:

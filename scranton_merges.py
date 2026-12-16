@@ -53,6 +53,68 @@ def pr_files(url: str) -> list[str] | None:
     return files
 
 
+_behind: dict[str, tuple[float, tuple[int, list[str]] | None]] = {}
+
+
+def main_moved_since(url: str) -> tuple[int, list[str]] | None:
+    """How many commits the PR's base branch has that the PR doesn't, and the files they changed.
+    Read-only from GitHub, kept 10 minutes. None when it can't be read."""
+    import os
+    import scranton_report
+    m = PR_RE.search(url or "")
+    if not m or os.environ.get("PYTEST_CURRENT_TEST"):
+        return None
+    hit = _behind.get(m.group(0))
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    if time.time() - scranton_report._gh_blocked[0] < 3600:
+        return None
+    repo = f"repos/{m.group(1)}/{m.group(2)}"
+    try:
+        pr = subprocess.run(["gh", "api", f"{repo}/pulls/{m.group(3)}", "--jq", ".head.sha + \" \" + .base.ref + \" \" + .state"],
+                            capture_output=True, text=True, timeout=12)
+        if pr.returncode != 0:
+            raise OSError(pr.stderr)
+        head, base, state = (pr.stdout.split() + ["", "", ""])[:3]
+        if state != "open":
+            res = (0, [])
+        else:
+            cmp = subprocess.run(["gh", "api", f"{repo}/compare/{head}...{base}", "--jq", "[.ahead_by] + [.files[].filename] | .[]"],
+                                 capture_output=True, text=True, timeout=12)
+            if cmp.returncode != 0:
+                raise OSError(cmp.stderr)
+            lines = [l.strip() for l in cmp.stdout.splitlines() if l.strip()]
+            res = (int(lines[0]) if lines else 0, lines[1:])
+    except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+        if re.search(r"403|429|rate limit|suspended", str(e), re.I):
+            scranton_report._gh_blocked[0] = time.time()
+        return None
+    _behind[m.group(0)] = (time.time(), res)
+    return res
+
+
+def _area(path: str) -> str:
+    """The page a file belongs to: app/lab/party-planner/x.tsx → app/lab/party-planner."""
+    parts = path.split("/")
+    return "/".join(parts[:3]) if parts[0] == "app" and len(parts) > 3 else "/".join(parts[:2])
+
+
+def stale_pictures(url: str, files=None, moved=None) -> str:
+    """12-14: the card for PR #280 showed the Gratula page as it was on 12-11; main had changed that
+    page 28 commits later, so Lu saw an old design and asked "最新稿呢？". A PR whose pages changed on
+    main after it branched must be brought up to date and re-shot before it goes to her."""
+    files = pr_files(url) if files is None else files
+    moved = main_moved_since(url) if moved is None else moved
+    if not files or not moved or not moved[0]:
+        return ""
+    mine = {_area(f) for f in files if f.startswith(("app/", "public/", "components/", "content/"))}
+    both = sorted({_area(f) for f in moved[1]} & mine)
+    if not both:
+        return ""
+    return (f"behind main by {moved[0]} commits, and main changed {', '.join(both[:4])}"
+            + (f" (+{len(both) - 4} more)" if len(both) > 4 else ""))
+
+
 def lu_only(url: str, files=None, title=None) -> str:
     """Why this PR can only be finished by Lu on GitHub, or "". `files` / `title` may be given
     (tests); otherwise they are read from GitHub."""
