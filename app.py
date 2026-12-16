@@ -1273,6 +1273,13 @@ async def _handle_new_message(msg: dict):
         author = _re.sub(r"-\d+$", "", str(o.get("sender") or "").lower())
         if author in ((config or {}).get("agents") or {}):
             raw_targets = [author]
+    # Nobody @ed and nobody answered: the project manager picks it up (Lu, 12-16: 「没@人你能让 PM 自动
+    # pickup 么」 — 25 of her messages in project channels that week reached no one).
+    if (is_owner and msg_type == "chat" and not raw_targets and not channel.startswith("dm-")
+            and channel != "general" and not _re.match(r"\s*（Claude 代 Lu 发）", text or "")):
+        lead = str(((config or {}).get("team") or {}).get("lead") or "pm").lower()
+        if lead in ((config or {}).get("agents") or {}):
+            raw_targets = [lead]
     try:
         _sc_board_follow(msg, sender, text, channel, msg_type, is_owner)
     except Exception:
