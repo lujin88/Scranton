@@ -1995,16 +1995,29 @@ def _lu_points_check(sender, channel, message, image_path, file_path) -> str:
             f"「#id ✓ what you changed」 or 「#id ✗ why not (what you need)」. Fix the ✗ ones first if you can.")
 
 
+def _approved_for(channel: str, row: str) -> list[dict]:
+    """What Lu approved on this row, newest first, from the approved shelf (data/approved/index.json)."""
+    try:
+        data_dir = Path(((config or {}).get("server") or {}).get("data_dir", "./data"))
+        items = json.loads((data_dir / "approved" / "index.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return []
+    hits = [i for i in items if isinstance(i, dict) and i.get("channel") == channel and str(i.get("row")) == str(row).strip()]
+    return sorted(hits, key=lambda i: -float(i.get("at") or 0))
+
+
 def row_brief(sender: str, channel: str, row: str, all: bool = False, ctx: Context | None = None) -> str:
-    """Everything Lu said about one board row, oldest first, and who made its pictures (Lu, 12-12).
-    Read it before you pick up a row someone else worked on, and before each new version: the next
-    version answers all of her points, not only the last message."""
+    """Everything Lu said about one board row, oldest first, who made its pictures, every version shown
+    on it (message and files) and the versions she approved (Lu, 12-12; 12-16 「新的那一版在哪儿？」).
+    Read it before you pick up a row someone else worked on, before each new version, and before you
+    say a file can't be found: the next version answers all of her points, not only the last message."""
     sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
     if err:
         return err
     import scranton_rowbrief
     g = scranton_rowbrief.gather(_recent_messages(), str(channel or "general"), str(row or ""), _owner_name(),
                                  holds=_holds(str(channel or "general")))
+    g["approved"] = _approved_for(str(channel or "general"), str(row or ""))
     return scranton_rowbrief.brief_text(str(channel or "general"), str(row or ""), g, limit=200 if all else 12)
 
 
@@ -2065,6 +2078,26 @@ def ref_card(sender: str, channel: str, row: str, refs: str = "", learn: str = "
     return "Saved and posted in the channel:\n" + text
 
 
+REFRESH_FROM = 1797462000.0      # 2026-12-17 00:00 Zurich: corrections from here on ask for new research
+
+
+def _lu_correction_since(channel: str, row: str, since: float) -> dict | None:
+    """Her latest correction on this row after `since` (not an approval, not a "还在做吗" nudge)."""
+    import scranton_rowbrief
+    try:
+        g = scranton_rowbrief.gather(_recent_messages(), channel, str(row), _owner_name(), holds=_holds(channel))
+    except Exception:
+        return None
+    for s in reversed(g.get("said") or []):
+        if s["at"] <= since:
+            break
+        t = str(s.get("text") or "")
+        if scranton_rowbrief.APPROVED_RX.search(t) or _re_mod.search(r"还在做吗|做到哪|卡在哪", t):
+            continue
+        return s
+    return None
+
+
 def _ref_first(sender: str, message: str, channel: str, image_path: str, file_path: str) -> str:
     """A maker's first picture or video for a row needs that row's 参考卡 (Lu, 12-15)."""
     import scranton_refs
@@ -2081,6 +2114,22 @@ def _ref_first(sender: str, message: str, channel: str, image_path: str, file_pa
     rows = _re_mod.findall(r"行\s*(\d{1,4})(?!\d)", text[:300])
     if not rows:
         return ""
+    # Research again after each correction (Lu, 12-16: 「你先做 research 吧」, fifth time in ten days; row 9's
+    # card covered walking, the corrections were about sitting down): a correction of hers newer than
+    # the row's 参考卡 (or, for a row without one, newer than when this started) needs the card updated.
+    for r in dict.fromkeys(rows):
+        since = REFRESH_FROM
+        if scranton_refs.has(channel, r):
+            try:
+                since = max(since, scranton_refs.path(channel, r).stat().st_mtime)
+            except OSError:
+                pass
+        c = _lu_correction_since(channel, r, since)
+        if c:
+            return (f"Not sent. Lu corrected 行 {r} after its 参考卡 was written: #{c['id']}「{c['text'][:120]}」. "
+                    f"Research that point first (Lu, 12-16: 你先做 research 吧): find 1–3 references that show it done right, then "
+                    f"ref_card(channel=\"{channel}\", row=\"{r}\", refs=..., learn=...) with what you take from them, and send this again. "
+                    f"Only if her correction needs nothing looked up (a value she gave, a typo, a size), start the message with 「无参考：<why>」.")
     missing = [r for r in dict.fromkeys(rows) if not scranton_refs.has(channel, r)]
     if not missing:
         return ""

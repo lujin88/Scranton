@@ -557,7 +557,7 @@
                     + (r.link ? `<div class="sc-inbox-link">${/^https?:\/\//.test(r.link)
                         ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.link)}</a>`
                         : `<a class="file-link" href="#" onclick="openPath('${esc(String(r.link).replace(/'/g, "\\'"))}'); return false;">${esc(r.link)}</a>`}</div>` : '')
-                    + `<div class="sc-typebox"><textarea rows="1" placeholder="Answer ${esc(window.scLabelOf ? window.scLabelOf(to) : to)}…" aria-label="Your answer"></textarea>`
+                    + `<div class="sc-typebox"><textarea rows="1" placeholder="To ${esc(window.scLabelOf ? window.scLabelOf(to) : to)} in #${esc(r.channel)}, row ${esc(ids)}…" aria-label="Your answer, sent to ${esc(window.scLabelOf ? window.scLabelOf(to) : to)} in #${esc(r.channel)}"></textarea>`
                     + `<button type="button" class="sc-typebox-send sc-inbox-send" disabled data-tip="Send (Enter)" aria-label="Send">${ic('enter', 18)}</button></div>`
                     + `<div class="sc-inbox-answer-foot">`
                     // one-click answers for the common cases, so finished work does not need typing
@@ -593,7 +593,7 @@
                     window.ws.send(JSON.stringify({ type: 'message', text: `@${to}${also} ${r.channel} 行 ${ids}：${v}`, sender: window.username, channel: r.channel, attachments: [] }));
                     rowDraft.delete(key); openRow = '';
                     all.forEach((x) => rowSeen.add(`${x.channel}|${x.id}|${x.at}`)); LS.set('sc-row-seen', JSON.stringify([...rowSeen].slice(-300)));
-                    if (window.scToast) window.scToast(`Sent to #${r.channel}`);
+                    if (window.scToast) window.scToast(`Sent to ${window.scLabelOf ? window.scLabelOf(to) : to}${also ? ' and PM' : ''} in #${r.channel}`);
                     renderInboxBadge(); renderInbox(); setTimeout(loadAttention, 1500);
                 };
                 send.addEventListener('click', go);

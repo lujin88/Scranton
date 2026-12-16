@@ -36,7 +36,7 @@ def gather(messages: list[dict], channel: str, row: str, owner: str, now: float 
     now = time.time() if now is None else now
     row = str(row).strip()
     owner = owner.lower()
-    said, makers = [], []
+    said, makers, versions = [], [], []
     roots: set = set()
     holds = {k.lower(): {str(x) for x in v} for k, v in (holds or {}).items()}
     # A reply carries the row of what it answers, all the way up its thread (12-16: 51 of her 125
@@ -69,12 +69,15 @@ def gather(messages: list[dict], channel: str, row: str, owner: str, now: float 
         if names_row and m.get("attachments") and re.sub(r"-\d+$", "", sender) in MAKERS:
             if not makers or makers[-1] != sender:
                 makers.append(sender)
-    return {"said": said, "makers": makers}
+        if (names_row or in_thread) and m.get("attachments") and sender != owner and sender != "scranton":
+            files = [str(a.get("url") or a.get("name") or "") for a in m.get("attachments") or [] if isinstance(a, dict)]
+            versions.append({"id": m.get("id"), "at": float(m.get("timestamp") or 0), "by": sender, "files": [f for f in files if f]})
+    return {"said": said, "makers": makers, "versions": versions}
 
 
 def brief_text(channel: str, row: str, g: dict, limit: int = 12) -> str:
     said = g.get("said") or []
-    if not said:
+    if not said and not g.get("versions") and not g.get("approved"):
         return f"Lu hasn't said anything about 行 {row} in #{channel} in the last 3 weeks."
     lines = [f"Lu on 行 {row} (#{channel}), oldest first — the next version answers every one of these:"]
     for s in said[-limit:]:
@@ -83,6 +86,16 @@ def brief_text(channel: str, row: str, g: dict, limit: int = 12) -> str:
         lines.insert(1, f"(and {len(said) - limit} earlier; ask row_brief again with all=true to see them)")
     if g.get("makers"):
         lines.append("Pictures for this row came from: " + " → ".join(g["makers"]))
+    # 12-16: "新的那一版在哪儿？" and nobody could find the version she had seen. These are the files.
+    if g.get("approved"):
+        lines.append("Versions Lu approved (newest first; the files are kept in data/approved):")
+        for a in g["approved"][:4]:
+            lines.append(f"- #{a.get('target')} by {a.get('by')}, Lu #{a.get('approval')}「{str(a.get('said') or '')[:60]}」: "
+                         + ", ".join(a.get("files") or []))
+    if g.get("versions"):
+        lines.append("Versions shown on this row, newest first (Lu has seen these):")
+        for v in list(reversed(g["versions"]))[:6]:
+            lines.append(f"- #{v['id']} {time.strftime('%m-%d %H:%M', time.localtime(v['at']))} {v['by']}: " + ", ".join(v["files"][:4]))
     return "\n".join(lines)
 
 
