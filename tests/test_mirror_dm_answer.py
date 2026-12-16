@@ -1,0 +1,39 @@
+"""12-16: her answers in #dm-pm reach the project channel too (#32239 was 'not received')."""
+import app
+
+Q = """@Lu 18:00 清单（3 件）
+1. #agent-monitor 行 9 坐下动效 v4（图 1 原速 GIF｜图 2 v3 对比 v4）：
+A. 认可 v4（推荐） B. 还要改
+2. #linkedin-post 行 8「Pick 3 #1」v14 原速（图 3 GIF）：
+A. 认可 v14（推荐） B. 还要改 C. 其他
+3. harness-core #130 合并"""
+
+
+def test_target_from_item_number():
+    assert app._digest_target("@pm 2C：这个跟我想象当中的不一样", Q) == ("linkedin-post", 8)
+    assert app._digest_target("@pm 1C：小浣熊走路", Q) == ("agent-monitor", 9)
+    assert app._digest_target("@pm 3A", Q) is None                       # no row in item 3
+    assert app._digest_target("@pm A：可以", "@Lu #gratula 行 11 v11：A. 认可") == ("gratula", 11)
+    assert app._digest_target("@pm A：可以", Q) is None                  # several rows, no number: not sure
+
+
+class _Store:
+    def __init__(self, parent):
+        self.parent, self.added = parent, []
+    def get_by_id(self, i):
+        return self.parent if i == self.parent["id"] else None
+    def add(self, sender, text, **kw):
+        self.added.append((sender, text, kw))
+
+
+def test_mirror_posts_in_the_project_channel(monkeypatch):
+    st = _Store({"id": 32235, "sender": "pm", "text": Q})
+    monkeypatch.setattr(app, "store", st)
+    monkeypatch.setattr(app, "room_settings", {"username": "Lu", "channels": ["dm-pm", "linkedin-post", "agent-monitor"]})
+    app._sc_mirror_dm_answer({"id": 32239, "sender": "Lu", "channel": "dm-pm", "reply_to": 32235, "text": "@pm 2C：整个 bubble 从下往上"})
+    (sender, text, kw), = st.added
+    assert sender == "Scranton" and kw["channel"] == "linkedin-post" and "行 8" in text and "#32239" in text
+    assert kw["metadata"]["mirror_by"] == "lu"
+    app._sc_mirror_dm_answer({"id": 1, "sender": "pm", "channel": "dm-pm", "reply_to": 32235, "text": "2C"})   # not hers
+    app._sc_mirror_dm_answer({"id": 2, "sender": "Lu", "channel": "linkedin-post", "reply_to": 32235, "text": "2C：x"})  # not a DM
+    assert len(st.added) == 1
