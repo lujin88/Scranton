@@ -111,3 +111,24 @@ def test_lu_says_apostrophes_and_typo_names_and_questions_do_not_set():     # 11
         ("set", ["lu-portfolio", "client-advisory-slid", "agent-monitor", "lumin-sotry-telling"])
     assert T.parse("lu's portfolio 怎么没有呢…agent-monitor 不是第三位的吗？", ch) == ("", [])
     assert T.parse("今天做 contour", ch) == ("set", ["contour"])
+
+
+# 12-16: "和昨天一样" got the help text, and she was asked again every morning.
+def test_same_as_yesterday_is_understood():
+    for said in ("和昨天一样", "@Scranton 和昨天一样呀，我不懂为什么总是问这个问题", "跟上次一样", "照旧", "一样", "A：和昨天一样"):
+        assert T.parse(said, CH) == ("same", []), said
+    assert T.parse("lu-portfolio 跟昨天不一样吗？", CH)[0] != "same"
+
+
+def test_new_day_keeps_her_last_pick_instead_of_asking(tmp_path):
+    t = _t(tmp_path)
+    d1 = time.mktime((2026, 12, 15, 9, 0, 0, 0, 0, -1))
+    assert t.carry_over(d1) is None                    # never picked: ask
+    t.choose(["lu-portfolio", "agent-monitor"], now=d1)
+    d2 = d1 + 24 * 3600
+    assert t.carry_over(d2) == (False, ["lu-portfolio", "agent-monitor"])
+    assert t.active("agent-monitor", d2) and not t.active("contour", d2)
+    assert t.need_ask(d2) is False                     # kept, so no question today
+    assert t.carry_over(d2) is None                    # once a day
+    t.choose([], now=d2)                               # "今天不做" is not carried into tomorrow
+    assert t.carry_over(d2 + 24 * 3600) is None

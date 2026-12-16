@@ -412,6 +412,12 @@ def _sc_today_set(text: str, tell_pm: bool = True) -> str:
         t.choose([])
     elif kind in ("set", "add"):
         chans = t.choose(chans, add=(kind == "add"))
+    elif kind == "same":
+        prev = t.last()
+        if prev is None:
+            return "还没有上次选过的项目。" + _sc_today_mod.help_text(t.chosen(), [c for c in A._project_channels() if not c.startswith("dm-")])
+        kind = "all" if prev[0] else "set"
+        chans = t.choose(prev[1], all_=prev[0])
     elif kind == "keep" and t.chosen() is not None:
         st = t.chosen()
         return "对，没选的项目今天不提醒、不 @ 人。" + (

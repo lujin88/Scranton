@@ -17,6 +17,7 @@ import scranton_ops as _scranton_ops
 import scranton_presence as _sc_presence
 import scranton_report as _sc_report
 import scranton_shortcuts as _sc_shortcuts
+import scranton_today as _sc_today_mod
 import scranton_team as _sc_team
 import sys
 
@@ -52,7 +53,10 @@ async def scranton_presence(request: Request):
     A = _app()
     away = _sc_presence.seen()
     # Lu, 11-17: ask her which projects today before anyone is @'d. The PM is told when she answers.
-    if A._sc_today().need_ask():
+    kept = A._sc_today().carry_over()
+    if kept is not None:
+        A.store.add("Scranton", _sc_today_mod.kept_text(kept), channel=A.SC_DM)
+    elif A._sc_today().need_ask():
         A._sc_today_ask()
         return JSONResponse({"ok": True, "asked_today": True})
     state = A._sc_today().chosen()

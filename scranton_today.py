@@ -24,6 +24,8 @@ NONE = "今天不做项目"
 _ALL_RE = re.compile(r"全部|所有|都做|\ball\b", re.I)
 _NONE_RE = re.compile(r"不做|都不|休息|安静|别提醒|不要提醒|停|\bnone\b", re.I)
 _ADD_RE = re.compile(r"加上|再加|也做|还做|\badd\b", re.I)
+# 12-16: "和昨天一样" / "和昨天一样呀，我不懂为什么总是问这个问题" got the help text twice
+_SAME_RE = re.compile(r"(?:和|跟|同)(?:昨天|上次|之前)一样|照旧|沿用|还是(?:那几个|那些|一样)|^\s*一样\s*[呀啊吧。！!]*\s*$|same as (?:yesterday|before)", re.I)
 MENTION_RE = re.compile(r"@scranton(?![\w-])", re.I)
 _QUESTION_RE = re.compile(r"[?？]|怎么|为什么|吗\s*$|呢\s*$")
 
@@ -75,6 +77,26 @@ class Today:
             self._save()
             return cur
 
+    def last(self) -> tuple[bool, list[str]] | None:
+        """The last projects she picked, any day (None if she never picked or last said none)."""
+        if self.s.get("all") or self.s.get("channels"):
+            return bool(self.s.get("all")), list(self.s.get("channels") or [])
+        return None
+
+    def carry_over(self, now: float | None = None) -> tuple[bool, list[str]] | None:
+        """A new day: keep her last pick instead of asking again (12-16: "和昨天一样呀，我不懂为什么总是问这个
+        问题"). Returns what was kept, or None when there is nothing to keep (then ask)."""
+        with self.lock:
+            d = day_of(now)
+            if self.s.get("day") == d:
+                return None
+            prev = self.last()
+            if prev is None:
+                return None
+            self.s.update({"day": d, "asked": d})
+            self._save()
+            return prev
+
     def active(self, channel: str, now: float | None = None) -> bool:
         if not self.answered(now):
             return False
@@ -100,6 +122,8 @@ def parse(text: str, channels) -> tuple[str, list[str]]:
     advisory slides，然后来得及的话做 MAN screen" matched nothing). So compare without spaces and
     hyphens, then by the first words of the name when only one channel starts that way."""
     raw = MENTION_RE.sub(" ", str(text or "")).lower()
+    if _SAME_RE.search(re.sub(r"^\s*[a-f][：:.]\s*", "", raw.strip())):
+        return "same", []
     if _QUESTION_RE.search(raw):       # 11-20 "lu's portfolio 怎么没有呢…第三位的吗？" is a question, not a new list
         return "", []
     raw = re.sub(r"['’]s\b", "", raw)  # "lu's portfolio" is lu-portfolio
@@ -156,6 +180,11 @@ def confirm(kind: str, chans: list[str]) -> str:
     if kind == "none" or not chans:
         return "好，今天不发任何项目提醒，也不为项目 @ 人。" + tail
     return f"好，今天只做：{'、'.join(chans)}。其他项目不提醒、不 @ 人。" + tail
+
+
+def kept_text(prev: tuple[bool, list[str]]) -> str:
+    what = "所有项目" if prev[0] else "、".join(prev[1])
+    return f"今天沿用上次的项目：{what}。不用回；要改就在这里写「今天做 …」「加上 …」或「全部」。"
 
 
 def help_text(state, channels) -> str:
