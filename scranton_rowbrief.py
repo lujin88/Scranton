@@ -24,24 +24,39 @@ def _own(text: str) -> str:
     return "\n".join(l for l in str(text or "").splitlines() if not l.lstrip().startswith(">")).strip()
 
 
-def gather(messages: list[dict], channel: str, row: str, owner: str, now: float | None = None) -> dict:
+APPROVED_RX = re.compile(r"可以|就这样|定稿|就这版|没问题|^\s*@?\w*\s*A[：:]")
+MENTION_RX = re.compile(r"@([\w-]+)")
+
+
+def gather(messages: list[dict], channel: str, row: str, owner: str, now: float | None = None,
+           holds: dict | None = None) -> dict:
+    """holds: maker → the rows it holds in this channel. A message of hers that names no row, isn't
+    in a thread, and @s one maker who holds only this row is about this row too (12-16: 49 of her
+    176 messages in #linkedin-post that week named no row, so they never reached the row's list)."""
     now = time.time() if now is None else now
     row = str(row).strip()
     owner = owner.lower()
     said, makers = [], []
     roots: set = set()
+    holds = {k.lower(): {str(x) for x in v} for k, v in (holds or {}).items()}
     for m in messages:
         if m.get("channel") != channel or now - float(m.get("timestamp") or 0) > LOOKBACK:
             continue
         text = _own(m.get("text"))
         sender = str(m.get("sender") or "").lower()
+        if sender == "scranton" and str(((m.get("metadata") or {}).get("mirror_by")) or "").lower() == owner:
+            sender = owner                         # her answer in #dm-pm, mirrored here (#47)
         names_row = row in ROW_RX.findall(text)
         if names_row:
             roots.add(m.get("id"))                 # a reply to this message is about the row
             if m.get("reply_to") is not None:
                 roots.add(m.get("reply_to"))       # and so is the rest of its thread
         in_thread = m.get("reply_to") is not None and m.get("reply_to") in roots
-        if sender == owner and text and (names_row or (in_thread and not ROW_RX.search(text))):
+        aimed = False
+        if sender == owner and text and not ROW_RX.search(text) and m.get("reply_to") is None:
+            to = {t.lower() for t in MENTION_RX.findall(text)} - {"pm", owner}
+            aimed = len(to) == 1 and holds.get(next(iter(to)), set()) == {row}
+        if sender == owner and text and (names_row or aimed or (in_thread and not ROW_RX.search(text))):
             said.append({"id": m.get("id"), "at": float(m.get("timestamp") or 0), "text": text[:300]})
         if names_row and m.get("attachments") and re.sub(r"-\d+$", "", sender) in MAKERS:
             if not makers or makers[-1] != sender:
@@ -80,3 +95,20 @@ def delivery_hint(sender: str, channel: str, message: str, has_pictures: bool, m
     tail = "\n".join(f"- #{s['id']}: {s['text'].replace(chr(10), ' ')[:140]}" for s in g["said"][-5:])
     more = f"\n({len(g['said']) - 5} earlier: row_brief(channel, row))" if len(g["said"]) > 5 else ""
     return head + ":\n" + tail + more
+
+
+def open_points(g: dict) -> list[dict]:
+    """Her words on the row since she last approved a version on it (newest approval resets)."""
+    out = []
+    for s in g.get("said") or []:
+        if APPROVED_RX.search(s["text"]) and len(s["text"]) < 40:
+            out = []                               # "可以，就这样" / "A：…" — a fresh start
+        else:
+            out.append(s)
+    return out[-8:]
+
+
+def checklist_missing(message: str, points: list[dict]) -> list[dict]:
+    """Points the hand-over doesn't answer: each needs its #id in the message (with ✓ or ✗ why)."""
+    text = str(message or "")
+    return [p for p in points if not re.search(rf"#{p['id']}(?!\d)", text)]
