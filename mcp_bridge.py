@@ -456,7 +456,8 @@ def chat_send(
         return why_not
     why_not = (_ref_first(sender, message, channel, image_path, file_path)
                or _third_round_stop(sender, message, channel, image_path, file_path)
-               or _lu_points_check(sender, message=message, channel=channel, image_path=image_path, file_path=file_path))
+               or _lu_points_check(sender, message=message, channel=channel, image_path=image_path, file_path=file_path)
+               or _video_needs_pass(sender, message, channel, image_path, file_path))
     if why_not:
         return why_not
     why_not = (_low_lane_hold(sender, message, channel, reply_id)
@@ -465,7 +466,8 @@ def chat_send(
                or _first_review_gate(sender, message, channel)
                or _merge_in_batch(sender, message, choices) or _motion_needs_motion(sender, message, choices, image_path)
                or _github_only_card(sender, message, choices)
-               or _merge_card_gaps(sender, message, choices))
+               or _merge_card_gaps(sender, message, choices)
+               or _merge_card_stale(sender, message))
     if why_not:
         return why_not
     moved = ""
@@ -1421,6 +1423,27 @@ def _merge_card_gaps(sender: str, message: str, choices) -> str:
             + ". Write what is true, not what sounds safe: an honest 没验 line is the point.")
 
 
+def _merge_card_stale(sender: str, message: str) -> str:
+    """A merge card to Lu whose PR is behind main on the very pages it shows: its pictures are of an
+    old version (12-14, PR #280: "Gratula 这稿是旧的呀，所以最新稿呢？这个版本总是反复横跳")."""
+    import scranton_merges
+    owner = _owner_name()
+    text = str(message or "")
+    if not owner or sender.lower() in ("scranton", "system", owner.lower()):
+        return ""
+    if not _re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I):
+        return ""
+    if not _re_mod.search(r"合|merge", text, _re_mod.I):
+        return ""
+    url = scranton_merges.pr_url(text)
+    why = scranton_merges.stale_pictures(url) if url else ""
+    if not why:
+        return ""
+    return (f"Not sent. {url} is {why}: the pictures on this card show an old version of those pages. "
+            f"Have the maker merge main into the branch (or rebase), push, get QA and visual QA to sign the new HEAD, "
+            f"re-take the before/after pictures from that HEAD, then send the card.")
+
+
 def _github_only_card(sender: str, message: str, choices) -> str:
     """A PR only Lu can finish on GitHub (workflows, .claude/, AGENTS.md, 执行：) is not something she
     can settle with 「合」 in chat. 11-27: PR #250's card offered 「A：合」, she chose it, the merge
@@ -2140,10 +2163,73 @@ def _last_channel_of(sender: str) -> str:
         return str(_last_read_channel.get(sender) or "")
 
 
+def _video_needs_pass(sender: str, message: str, channel: str, image_path: str, file_path: str) -> str:
+    """A video reaches Lu only with visual QA's pass on that exact file (Lu, 12-16).
+
+    Row 9 reached her twice with dissolves and a swapped drawing QA had not seen, and older exports
+    kept coming back. QA's pass line carries the file's sha256 (「视觉通过 <12 位 sha>」) and QA has made
+    frame sheets of that file (frame_sheets), so a re-export, or a file nobody looked at frame by
+    frame, can't go through on an old 「通过」."""
+    import scranton_motioncheck as mc
+    owner = _owner_name()
+    base = _re_mod.sub(r"-\d+$", "", str(sender or "").lower())
+    if not owner or base in ("scranton", "system", "visualqa", owner.lower()) or str(channel or "").startswith("dm-"):
+        return ""
+    text = str(message or "")
+    if not _re_mod.search(r"@" + _re_mod.escape(owner) + r"(?![\w-])", text, _re_mod.I):
+        return ""
+    if _re_mod.search(r"(?m)^\s*未验[：:]\s*\S.{3,}", text):
+        return ""                         # Lu asked to see it before QA; said so where she reads it
+    vids = [p.strip() for p in (str(image_path or "") + "\n" + str(file_path or "")).splitlines()
+            if p.strip() and mc.is_video(p)]
+    if not vids:
+        return ""
+    passed = mc.passed_shas(_recent_messages(), channel)
+    for v in vids:
+        try:
+            sha = mc.sha256(Path(v).expanduser())[:12]
+        except OSError:
+            continue                      # missing files are reported by the attach step
+        name = Path(v).name
+        if sha not in passed:
+            return (f"Not sent. {name} (sha {sha}) has no visual QA pass for this exact file. Send it to @visualqa first: "
+                    f"they run frame_sheets on it, look at every frame, and pass it with a line 「视觉通过 {sha}」. "
+                    f"If you exported again after a pass, the old pass doesn't cover the new file. "
+                    f"Only if {owner} asked to see it before QA, start the message with 「未验：<why>」.")
+        if mc.record(sha) is None:
+            return (f"Not sent. Visual QA passed {name} (sha {sha}) without frame sheets of that file. "
+                    f"Ask @visualqa to run frame_sheets on it and look at every frame, then send this again.")
+    return ""
+
+
+def frame_sheets(sender: str, path: str, ctx: Context | None = None) -> str:
+    """Numbered sheets of every frame of a video or GIF (16 a sheet, frame numbers from 0 with the time),
+    and the file's sha. Visual QA: run this on the exact file that will go to Lu and look at every sheet
+    before you pass it. Check each frame: one whole, opaque character (no two drawings overlapping
+    half transparent), size and facing continuous from the frame before, feet and hands doing the work
+    when something moves. Pass with a line 「视觉通过 <sha>」 (the 12-character sha below); a video only
+    reaches Lu with that line on that exact file. If it fails, attach the sheet that shows the frames."""
+    sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
+    if err:
+        return err
+    import scranton_motioncheck as mc
+    p = Path(str(path or "").strip()).expanduser()
+    if not p.is_file():
+        return f"Error: no file at {path}"
+    if not mc.is_video(str(p)):
+        return "Error: not a video or GIF (" + ", ".join(mc.VIDEO_EXT) + ")"
+    try:
+        rec = mc.make(p)
+    except Exception as e:  # noqa: BLE001
+        return f"Error: {e}"
+    return (mc.text(rec) + "\nLook at every sheet (Read each path), then pass or fail:\n" + "\n".join(rec["sheets"])
+            + f"\nPass line: 视觉通过 {rec['sha256'][:12]}")
+
+
 _ALL_TOOLS = [
     chat_send, chat_read, chat_resync, chat_join, chat_who, chat_rules, chat_decision,
     chat_channels, chat_set_hat, chat_claim, chat_summary, chat_propose_job, chat_handoff, chat_board, chat_said, chat_lessons, chat_team, ref_card,
-    make_image, spec_card, row_brief,
+    make_image, spec_card, row_brief, frame_sheets,
 ]
 
 

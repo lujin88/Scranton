@@ -913,9 +913,19 @@ def _sc_mirror_dm_answer(msg: dict) -> None:
     try:
         owner = str(room_settings.get("username") or "Lu").lower()
         ch = str(msg.get("channel") or "")
-        if str(msg.get("sender") or "").lower() != owner or not ch.startswith("dm-") or msg.get("reply_to") is None:
+        if str(msg.get("sender") or "").lower() != owner or not ch.startswith("dm-"):
             return
-        parent = store.get_by_id(int(msg["reply_to"])) or {}
+        if msg.get("reply_to") is not None:
+            parent = store.get_by_id(int(msg["reply_to"])) or {}
+        else:
+            # A new message under the list counts as answering it (12-16 23:01: "你这个不应该先做 research 吗？"
+            # under the 18:00 list, not a reply, never reached #agent-monitor): the latest thing put to her
+            # in this DM in the last 12 hours.
+            mt = float(msg.get("timestamp") or 0)
+            with store._lock:
+                before = [m for m in store._messages[-1500:] if m.get("channel") == ch and m.get("id") != msg.get("id")
+                          and mt - 12 * 3600 < float(m.get("timestamp") or 0) <= mt]
+            parent = next((m for m in reversed(before) if str(m.get("sender") or "").lower() not in (owner, "scranton", "system")), {})
         if str(parent.get("sender") or "").lower() in (owner, ""):
             return
         target = _digest_target(str(msg.get("text") or ""), str(parent.get("text") or ""))
@@ -1273,6 +1283,13 @@ async def _handle_new_message(msg: dict):
         author = _re.sub(r"-\d+$", "", str(o.get("sender") or "").lower())
         if author in ((config or {}).get("agents") or {}):
             raw_targets = [author]
+    # Nobody @ed and nobody answered: the project manager picks it up (Lu, 12-16: 「没@人你能让 PM 自动
+    # pickup 么」 — 25 of her messages in project channels that week reached no one).
+    if (is_owner and msg_type == "chat" and not raw_targets and not channel.startswith("dm-")
+            and channel != "general" and not _re.match(r"\s*（Claude 代 Lu 发）", text or "")):
+        lead = str(((config or {}).get("team") or {}).get("lead") or "pm").lower()
+        if lead in ((config or {}).get("agents") or {}):
+            raw_targets = [lead]
     try:
         _sc_board_follow(msg, sender, text, channel, msg_type, is_owner)
     except Exception:
@@ -3450,6 +3467,24 @@ def _lu_answered(channel: str) -> dict[int, tuple[float, int]]:
     return out
 
 
+def _lu_spoke_in_dm_after(q: dict | None) -> tuple[float, int]:
+    """When the row's question went to her in a 1-on-1 (the PM's 09:00/18:00 list in #dm-pm), anything
+    she writes there afterwards is her answer, reply or not (12-16 23:01: she wrote under the 18:00 list
+    "你这个不应该先做 research 吗？" as a new message; it wasn't a reply and didn't say 行 9, so row 9 stayed
+    on Activity as if she had never answered: "我刚刚已经回复过了，为什么它还在 Activity 里面？")."""
+    if not q or not str(q.get("channel") or "").startswith("dm-"):
+        return (0.0, 0)
+    owner = str(room_settings.get("username") or "Lu").lower()
+    qt, ch = float(q.get("timestamp") or 0), q.get("channel")
+    with store._lock:
+        mine = [m for m in store._messages[-3000:] if m.get("channel") == ch
+                and str(m.get("sender") or "").lower() == owner and float(m.get("timestamp") or 0) > qt]
+    if not mine:
+        return (0.0, 0)
+    first = mine[0]
+    return (float(first.get("timestamp") or 0), int(first.get("id") or 0))
+
+
 @app.get("/api/scranton/attention")
 async def scranton_attention():
     """Board rows that wait for Lu or are stuck, from every project that is not paused (Activity)."""
@@ -3484,7 +3519,8 @@ async def scranton_attention():
                     q = store.get_by_id(int(r.get("msg") or 0)) if r.get("msg") else None
                     hers_since = max(float((q or {}).get("timestamp") or 0),
                                      float(r.get("updated") or r.get("at") or 0) if state != "waiting_lu" else 0.0)
-                    ans = max(answered.get(int(r.get("id") or 0), (0.0, 0)), answered.get(-int(r.get("msg") or 0), (0.0, 0)))
+                    ans = max(answered.get(int(r.get("id") or 0), (0.0, 0)), answered.get(-int(r.get("msg") or 0), (0.0, 0)),
+                              _lu_spoke_in_dm_after(q))
                     if ans[0] and ans[0] >= hers_since:
                         continue          # she has answered; nothing new has been put to her since
                     r = dict(r, state="waiting_lu")

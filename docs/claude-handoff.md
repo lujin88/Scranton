@@ -369,3 +369,8 @@ Shipped today, none of it yet proven in real work:
 - **PM 卡变短**（PR #34）：25 KB → 10 KB，来历原样存 `roles/notes/project-manager-why.md`（不默认加载）。harness-core 的 `AGENTS.md` 同样把合并、备份细则搬进 `docs/`（harness-core #131）。
 - **代码整理**（PR #35）：pyflakes 只剩未用 import；wrapper 的 urlopen 都马上 close。服务器日志里 `ASGI callable returned without completing response` 只出现在重启关 MCP 会话时，不是 bug。
 - 等 Lu 合：#31 #33 #34 #35、harness-core #131；合完 `update/check` + `update/apply` 部署。
+
+## 2026-12-16
+
+- **视频要逐帧过、通过绑文件**（`scranton_motioncheck.py`，`frame_sheets(path)`，`mcp_bridge._video_needs_pass`）：起因是 agent-monitor 行 9 两次「视觉通过」，其实浣熊第 85–89 帧半透明叠化、98→99 换了一张画，熊 31→32 从站直接到坐。现在 `frame_sheets` 把视频每一帧排成带帧号和时间的帧表（16 帧一张），存在 `data/motion-checks/<sha256>/`。任何人（除 visualqa、Lu）在项目频道 @Lu 附视频或 GIF，这个文件的 sha 前 12 位必须出现在同频道 visualqa 的「视觉通过 <sha>」行里，而且那个 sha 有帧表，否则发不出去；重新导出就要重新验。「未验：原因」开头可以绕过，Lu 能看到。
+- **试过但没用的自动叠化检测**：拿已知有问题的浣熊片测，它判「通过」（镜头在跟拍，叠化帧不是前后两帧的简单混合），所以没上线。如果以后要做，先用这段片子测：必须抓到第 85–89 帧和第 98→99 帧才能用。

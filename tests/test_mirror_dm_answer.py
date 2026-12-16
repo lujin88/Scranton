@@ -37,3 +37,28 @@ def test_mirror_posts_in_the_project_channel(monkeypatch):
     app._sc_mirror_dm_answer({"id": 1, "sender": "pm", "channel": "dm-pm", "reply_to": 32235, "text": "2C"})   # not hers
     app._sc_mirror_dm_answer({"id": 2, "sender": "Lu", "channel": "linkedin-post", "reply_to": 32235, "text": "2C：x"})  # not a DM
     assert len(st.added) == 1
+
+
+# 12-16 23:01: a new message under the 18:00 list (not a reply, no 行 N) left row 9 on Activity.
+class _Store2(_Store):
+    def __init__(self, msgs):
+        import threading
+        self._messages, self._lock, self.added = msgs, threading.Lock(), []
+    def get_by_id(self, i):
+        return next((m for m in self._messages if m["id"] == i), None)
+
+
+def test_new_message_under_a_dm_list_counts_as_her_answer(monkeypatch):
+    q = {"id": 32489, "sender": "pm", "channel": "dm-pm", "timestamp": 1000.0, "text": "@Lu #agent-monitor 行 9 乌龟 A／B"}
+    msgs = [q, {"id": 32504, "sender": "Lu", "channel": "dm-pm", "timestamp": 2000.0, "text": "@pm 你这个不应该先做 research 吗？"}]
+    st = _Store2(msgs)
+    monkeypatch.setattr(app, "store", st)
+    monkeypatch.setattr(app, "room_settings", {"username": "Lu", "channels": ["dm-pm", "agent-monitor"]})
+    assert app._lu_spoke_in_dm_after(q) == (2000.0, 32504)
+    assert app._lu_spoke_in_dm_after(dict(q, channel="agent-monitor")) == (0.0, 0)   # project channels: by row, as before
+    assert app._lu_spoke_in_dm_after(dict(q, timestamp=3000.0)) == (0.0, 0)          # nothing from her since
+    assert app._lu_spoke_in_dm_after(None) == (0.0, 0)
+    # and it reaches the project channel, like a reply would
+    app._sc_mirror_dm_answer(msgs[1])
+    (sender, text, kw), = st.added
+    assert kw["channel"] == "agent-monitor" and "行 9" in text and "#32504" in text
