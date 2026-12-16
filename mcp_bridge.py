@@ -411,6 +411,21 @@ def chat_send(
         return f"Sent to job #{job_id} (msg_id={msg['id']})" + (
             " [suggestion]" if msg_type == "suggestion" else "")
 
+    reply_id = reply_to if reply_to >= 0 else None
+    if reply_id is not None and store.get_by_id(reply_id) is None:
+        return f"Message #{reply_to} not found."
+    # A reply is stored on the message's channel; the 参考卡 gate must look there,
+    # not at whatever channel was passed (often last-read).
+    dest = channel
+    if reply_id is not None:
+        dest = (store.get_by_id(reply_id) or {}).get("channel") or channel
+    message, why_not = _picture_check(sender, message, choices, image_path, dest, file_path)
+    if why_not:
+        return why_not
+    why_not = _ref_first(sender, message, dest, image_path, file_path)
+    if why_not:
+        return why_not
+
     attachments = []
     if image_path:
         import shutil
@@ -429,7 +444,7 @@ def chat_send(
             raw_dir = config["images"].get("upload_dir", raw_dir)
         upload_dir = Path(raw_dir)
         upload_dir.mkdir(parents=True, exist_ok=True)
-        stop = _picture_backwards(sender, channel, paths, upload_dir)
+        stop = _picture_backwards(sender, dest, paths, upload_dir)
         if stop:
             return stop
         for one in paths:
@@ -439,7 +454,7 @@ def chat_send(
             attachments.append({"name": src.name, "url": f"/uploads/{filename}"})
 
     if file_path:
-        stop = _picture_backwards(sender, channel, [p.strip() for p in str(file_path).splitlines() if p.strip()],
+        stop = _picture_backwards(sender, dest, [p.strip() for p in str(file_path).splitlines() if p.strip()],
                                   Path((config or {}).get("images", {}).get("upload_dir", "./uploads")))
         if stop:
             return stop
@@ -448,15 +463,6 @@ def chat_send(
             return why
         attachments.extend(files)
 
-    reply_id = reply_to if reply_to >= 0 else None
-    if reply_id is not None and store.get_by_id(reply_id) is None:
-        return f"Message #{reply_to} not found."
-    message, why_not = _picture_check(sender, message, choices, image_path, channel, file_path)
-    if why_not:
-        return why_not
-    why_not = _ref_first(sender, message, channel, image_path, file_path)
-    if why_not:
-        return why_not
     why_not = (_low_lane_hold(sender, message, channel, reply_id)
                or _digest_hold(sender, message, channel, reply_id)
                or _restate_first(sender, message, channel)
@@ -1980,6 +1986,7 @@ def ref_card(sender: str, channel: str, row: str, refs: str = "", learn: str = "
     row = str(row or "").strip().lstrip("#")
     if not row:
         return "Error: say which board row (行 N)."
+    row = scranton_refs._row_key(row)
     if not str(refs or "").strip() and not str(learn or "").strip():
         return scranton_refs.read(channel, row) or f"No 参考卡 for #{channel} 行 {row} yet."
     text, err = scranton_refs.write(channel, row, sender, refs, learn)
@@ -2000,7 +2007,9 @@ def _ref_first(sender: str, message: str, channel: str, image_path: str, file_pa
     if not media:
         return ""
     text = str(message or "")
-    if _re_mod.match(r"\s*无参考[：:]\s*\S{4,}", text):
+    # Role cards tell makers to write 「无参考：原因」; 原因 is two characters, so {4,} blocked the hatch.
+    # Reason must sit on the same line (a newline after the colon is not a why).
+    if _re_mod.match(r"\s*无参考[：:][ \t]*\S", text):
         return ""          # an export, a resize, or Lu's own original redrawn as is: said why
     rows = _re_mod.findall(r"行\s*(\d{1,4})(?!\d)", text[:300])
     if not rows:
@@ -2009,8 +2018,10 @@ def _ref_first(sender: str, message: str, channel: str, image_path: str, file_pa
     if not missing:
         return ""
     # Only a row's first version: rows already in progress when this started (12-15) keep going.
+    # A last-N window was too short: a paused row whose last picture fell out of it
+    # was treated as new and the next version could not be sent.
     try:
-        recent = store.get_recent(1500, channel=channel)
+        recent = store.get_recent(10**9, channel=channel)
     except Exception:
         recent = []
     done = set()

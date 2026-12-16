@@ -26,8 +26,15 @@ def _slug(s: str) -> str:
     return re.sub(r"[^\w-]+", "-", str(s or "")).strip("-")[:60] or "x"
 
 
+def _row_key(row: str | int) -> str:
+    """行 12, #12 and 12 are the same card; the send gate looks up digits from the message."""
+    s = str(row or "").strip().lstrip("#")
+    m = re.search(r"(\d{1,4})", s)
+    return m.group(1) if m else _slug(s)
+
+
 def path(channel: str, row: str | int) -> Path:
-    return ROOT / _slug(channel) / f"{_slug(str(row))}.md"
+    return ROOT / _slug(channel) / f"{_row_key(row)}.md"
 
 
 def read(channel: str, row: str | int) -> str:
