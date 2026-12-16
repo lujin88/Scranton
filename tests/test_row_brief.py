@@ -32,3 +32,32 @@ def test_hint_when_a_maker_hands_over_pictures():
     assert rb.delivery_hint("visual", "p", "@Lu 行 8 v5", False, _msgs(now), "Lu") == ""
     assert rb.delivery_hint("dev", "p", "行 8", True, _msgs(now), "Lu") == ""
     assert rb.delivery_hint("visual", "p", "行 8 和 行 9", True, _msgs(now), "Lu") == ""
+
+
+def test_open_points_and_checklist():
+    import scranton_rowbrief as rb
+    now = time.time()
+    msgs = [
+        {"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 500, "text": "@motion 行 8：字要弹出来"},
+        {"id": 2, "sender": "Lu", "channel": "p", "timestamp": now - 400, "text": "@motion 行 8：可以，就这样"},
+        {"id": 3, "sender": "Lu", "channel": "p", "timestamp": now - 300, "text": "@motion 气泡从中心弹出"},   # no row, aimed
+        {"id": 4, "sender": "Scranton", "channel": "p", "timestamp": now - 200, "text": "Lu 在 #dm-pm 回了行 8：padding 一致",
+         "metadata": {"mirror_by": "lu"}},
+    ]
+    g = rb.gather(msgs, "p", "8", "Lu", now=now, holds={"motion": {"8"}})
+    pts = rb.open_points(g)
+    assert [p["id"] for p in pts] == [3, 4]                    # after her yes; the aimed and mirrored ones count
+    assert [p["id"] for p in rb.checklist_missing("行 8 v3：#3 ✓ 气泡弹出", pts)] == [4]
+    assert rb.checklist_missing("行 8 v3：#3 ✓ … #4 ✗ 等定稿卡", pts) == []
+    g2 = rb.gather(msgs, "p", "8", "Lu", now=now, holds={"motion": {"8", "9"}})
+    assert [p["id"] for p in rb.open_points(g2)] == [4]        # motion holds two rows: #3 can't be placed
+
+
+def test_older_version_is_held(monkeypatch):
+    import mcp_bridge
+    msgs = [{"id": 1, "sender": "motion", "channel": "p", "text": "行 8 v16 原速", "attachments": [{"url": "/u/a.mp4"}]}]
+    monkeypatch.setattr(mcp_bridge, "_recent_messages", lambda n=4000: msgs)
+    monkeypatch.setattr(mcp_bridge, "_owner_name", lambda: "Lu")
+    assert "already at v16" in mcp_bridge._lu_points_check("motion", "p", "@visualqa 行 8 v12", "", "/x/v12.mp4")
+    assert mcp_bridge._lu_points_check("motion", "p", "@visualqa 行 8 v17", "", "/x/v17.mp4") == ""
+    assert mcp_bridge._lu_points_check("motion", "p", "行 8 回到 v12，因为 Lu #5 要求", "", "/x/v12.mp4") == ""
