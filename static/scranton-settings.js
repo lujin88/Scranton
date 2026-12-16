@@ -458,7 +458,7 @@
             <div class="sc-conn-hd"><span>Default model</span></div>
             <div class="sc-conn">${list.map((c) => {
                 const [b, col, fg, sz] = badge[c.id] || ['robot', '#444', '#fff', 22];
-                const status = !c.installed ? ['missing', 'Not installed'] : c.connected === true ? ['ok', 'Connected']
+                const status = !c.installed ? ['missing', 'Not installed'] : c.connected === 'expired' ? ['off', 'Sign-in expired'] : c.connected === true ? ['ok', 'Connected']
                     : c.connected === false ? ['off', 'Not signed in'] : ['unknown', 'Installed'];
                 const n = c.teammates.length;
                 const models = (c.models || []).map((m) => m[0] === '' ? ['', 'App default', m[2] || ''] : m);

@@ -31,7 +31,7 @@ MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$")
 PROVIDERS = {
     "claude": {
         "name": "Claude", "plan": "Claude Pro / Max", "commands": ["claude"],
-        "login": "claude", "login_hint": "In the window that opens, type /login and follow the browser.",
+        "login": "claude", "login_hint": "A Terminal window opened on the Mac that runs Scranton (not on the one you may be looking from). There, type /login and follow the browser.",
         # Claude Code takes an alias (always the latest of that tier) or a full model name.
         # Which ones your plan allows is decided by Anthropic; an unavailable one fails at start.
         "models": [
