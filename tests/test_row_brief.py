@@ -61,3 +61,17 @@ def test_older_version_is_held(monkeypatch):
     assert "already at v16" in mcp_bridge._lu_points_check("motion", "p", "@visualqa 行 8 v12", "", "/x/v12.mp4")
     assert mcp_bridge._lu_points_check("motion", "p", "@visualqa 行 8 v17", "", "/x/v17.mp4") == ""
     assert mcp_bridge._lu_points_check("motion", "p", "行 8 回到 v12，因为 Lu #5 要求", "", "/x/v12.mp4") == ""
+
+
+def test_replies_carry_the_row_up_the_thread():
+    import scranton_rowbrief as rb
+    now = time.time()
+    msgs = [
+        {"id": 10, "sender": "pm", "channel": "p", "timestamp": now - 500, "text": "@motion 行 8 做 v15"},
+        {"id": 11, "sender": "motion", "channel": "p", "timestamp": now - 400, "text": "v15 已附", "reply_to": 10,
+         "attachments": [{"url": "/u/a.mp4"}]},
+        {"id": 12, "sender": "Lu", "channel": "p", "timestamp": now - 300, "text": "字还是没弹出来", "reply_to": 11},
+        {"id": 13, "sender": "Lu", "channel": "p", "timestamp": now - 200, "text": "再快一点", "reply_to": 12},
+    ]
+    g = rb.gather(msgs, "p", "8", "Lu", now=now)
+    assert [s["id"] for s in g["said"]] == [12, 13] and g["makers"] == ["motion"]

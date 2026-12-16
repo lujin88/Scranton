@@ -39,6 +39,10 @@ def gather(messages: list[dict], channel: str, row: str, owner: str, now: float 
     said, makers = [], []
     roots: set = set()
     holds = {k.lower(): {str(x) for x in v} for k, v in (holds or {}).items()}
+    # A reply carries the row of what it answers, all the way up its thread (12-16: 51 of her 125
+    # messages in project channels that week were replies with no 行 in them; the replying UI
+    # picks the person for her but not the row).
+    row_of: dict = {}
     for m in messages:
         if m.get("channel") != channel or now - float(m.get("timestamp") or 0) > LOOKBACK:
             continue
@@ -46,7 +50,11 @@ def gather(messages: list[dict], channel: str, row: str, owner: str, now: float 
         sender = str(m.get("sender") or "").lower()
         if sender == "scranton" and str(((m.get("metadata") or {}).get("mirror_by")) or "").lower() == owner:
             sender = owner                         # her answer in #dm-pm, mirrored here (#47)
-        names_row = row in ROW_RX.findall(text)
+        own_rows = set(ROW_RX.findall(text))
+        if not own_rows and m.get("reply_to") is not None:
+            own_rows = set(row_of.get(m.get("reply_to"), set()))
+        row_of[m.get("id")] = own_rows
+        names_row = own_rows == {row} or row in ROW_RX.findall(text)
         if names_row:
             roots.add(m.get("id"))                 # a reply to this message is about the row
             if m.get("reply_to") is not None:
