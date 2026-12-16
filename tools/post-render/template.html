@@ -79,10 +79,11 @@ const els = timeline.map((seg, i) => {
   el.style.cssText = "position:absolute;inset:0;opacity:0";
   if (seg.kind === "scene") {
     const words = String(seg.s.text || "").split(/(\s+)/).map((w) => `<span>${w.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`).join("");
-    el.innerHTML = `<div class="art"><img src="${seg.s.art}"></div>
+    const frames = [].concat(seg.s.art || []);
+    el.innerHTML = `<div class="art">${frames.map((f, k) => `<img data-k="${k}" src="${f}"${k ? ' style="display:none"' : ""}>`).join("")}</div>
       <div class="card"><img class="av" src="${seg.s.avatar || ""}"><div><b>${seg.s.name || ""}</b><p>${words}</p></div></div>`;
   } else {
-    const endArt = seg.s.art || (POST.scenes[0] || {}).art || "";
+    const endArt = seg.s.art || [].concat((POST.scenes[0] || {}).art || [])[0] || "";
     el.innerHTML = `<div class="end">${endArt ? `<div class="art-end"><img src="${endArt}"></div>` : ""}<h1>${seg.s.title || ""}</h1><ol>${(seg.s.points || []).map((p, k) => `<li><em>${k + 1}</em><span>${p}</span></li>`).join("")}</ol></div>`;
   }
   box.appendChild(el);
@@ -101,8 +102,19 @@ window.seek = function (t) {
     if (i === cur - 1) { el.style.opacity = 1 - easeOut((local - seg.d) / IN); return; }   // the one leaving
     el.style.opacity = easeOut(local / IN);
     if (seg.kind === "scene") {
-      const art = el.querySelector(".art img");
-      art.style.transform = `scale(${1.04 - 0.04 * easeOut(local / 1.2)})`;
+      // The drawing moves too (Lu 12-16: "上面的动画呢？"). With one picture: it springs in from below,
+      // breathes while on screen, and gives a small squash-and-stretch when its line pops up — the
+      // Duolingo way of making a still character feel alive. With 2–4 pictures of the same pose
+      // (pose-1.png, pose-2.png …) it also plays them as a loop at 8 frames a second.
+      const art = el.querySelector(".art");
+      const imgs = [...art.querySelectorAll("img")];
+      if (imgs.length > 1) { const k = Math.floor(local * 8) % imgs.length; imgs.forEach((im, j) => { im.style.display = j === k ? "" : "none"; }); }
+      const a = clamp(local / 0.6);
+      const breathe = Math.sin(local * Math.PI * 2 / 1.8);
+      const r = clamp((local - 0.18) / 0.35);                       // squash when the bubble pops
+      const squash = r > 0 && r < 1 ? Math.sin(r * Math.PI) * 0.035 : 0;
+      art.style.transformOrigin = "50% 100%";
+      art.style.transform = `translateY(${(1 - spring(a)) * 60 + breathe * 5}px) scale(${(0.9 + 0.1 * spring(a)) * (1 + squash)}, ${(0.9 + 0.1 * spring(a)) * (1 - squash) * (1 + breathe * 0.006)})`;
       // the whole bubble (avatar, name, words) grows from its centre and fades in, with a bounce;
       // the words are inside it from the start, they don't type out separately
       const card = el.querySelector(".card");

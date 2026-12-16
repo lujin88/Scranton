@@ -15,7 +15,8 @@
 //   designer[happy]: Done! Looks great.
 //   reviewer[typing]: Contrast fails. Error state missing.
 //
-// Cast folder: <cast>/<id>/avatar.png and one picture per pose (<pose>.png). A pose that isn't there
+// Cast folder: <cast>/<id>/avatar.png and one picture per pose (<pose>.png), or a few frames of it
+// (<pose>-1.png, <pose>-2.png …) that play as a loop. A pose that isn't there
 // falls back to neutral.png, then to the first picture of that character, and the run says so.
 // Out: post.mp4 (1080×1350, H.264, 30 fps, no sound), cover.png, sheet.png (one frame per scene,
 // for the "看这几张" card to Lu). Needs `playwright` (found like page-walk.mjs) and ffmpeg.
@@ -68,10 +69,14 @@ function pick(who, pose, warn) {
   const dir = path.join(castDir, who);
   if (!fs.existsSync(dir)) throw new Error(`no cast folder for "${who}" (${dir})`);
   const files = fs.readdirSync(dir).filter((f) => /\.(png|jpe?g|webp)$/i.test(f) && !/^avatar\./i.test(f));
-  for (const name of [pose, 'neutral']) { const f = files.find((x) => x.replace(/\.\w+$/, '') === name); if (f) { if (name !== pose) warn.push(`${who}[${pose}] → ${name}`); return path.join(dir, f); } }
+  // pose.png, or pose-1.png, pose-2.png … (frames of a small loop)
+  for (const name of [pose, 'neutral']) {
+    const own = files.filter((x) => new RegExp(`^${name}(?:-\\d+)?\\.\\w+$`).test(x)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    if (own.length) { if (name !== pose) warn.push(`${who}[${pose}] → ${name}`); return own.map((f) => path.join(dir, f)); }
+  }
   if (!files.length) throw new Error(`no pictures in ${dir}`);
   warn.push(`${who}[${pose}] → ${files[0]}`);
-  return path.join(dir, files[0]);
+  return [path.join(dir, files[0])];
 }
 
 const text = fs.readFileSync(input, 'utf8');
@@ -79,9 +84,9 @@ const post = input.endsWith('.json') ? JSON.parse(text) : parseScript(text);
 const warn = [];
 const avatar = (who) => { const f = ['avatar.png', 'avatar.jpg'].map((x) => path.join(castDir, who, x)).find((x) => fs.existsSync(x)); return f ? dataUrl(f) : ''; };
 const POST = {
-  series: post.series, handle: post.handle, end: post.end && { ...post.end, art: post.end.who ? dataUrl(pick(post.end.who, post.end.pose || 'neutral', warn)) : '' },
+  series: post.series, handle: post.handle, end: post.end && { ...post.end, art: post.end.who ? dataUrl(pick(post.end.who, post.end.pose || 'neutral', warn)[0]) : '' },
   paper: fs.existsSync(path.join(castDir, 'paper.png')) ? dataUrl(path.join(castDir, 'paper.png')) : '',
-  scenes: (post.scenes || []).map((s) => ({ art: s.art ? dataUrl(s.art) : dataUrl(pick(s.who, s.pose, warn)), avatar: avatar(s.who), name: (post.cast || {})[s.who] || s.who, text: s.text })),
+  scenes: (post.scenes || []).map((s) => ({ art: s.art ? [dataUrl(s.art)] : pick(s.who, s.pose, warn).map(dataUrl), avatar: avatar(s.who), name: (post.cast || {})[s.who] || s.who, text: s.text })),
 };
 if (!POST.scenes.length) { console.error('no scenes: lines look like  designer[happy]: Done! Looks great.'); process.exit(2); }
 
