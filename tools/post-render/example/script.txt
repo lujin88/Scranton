@@ -5,7 +5,3 @@ designer[happy]: Done! Looks great.
 reviewer[typing]: Contrast fails. Error state missing.
 designer[shrug]: It's subtle.
 reviewer[look-up]: Subtle is a blocker.
-END designer[happy]: Rules end the argument. Taste comes after.
-- Pass/fail before taste.
-- Rank the rest: P0 blocks release.
-- Decide "done" before you start.

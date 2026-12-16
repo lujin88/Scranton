@@ -14,9 +14,6 @@
 //   CAST: designer = Designer agent, reviewer = Reviewer agent
 //   designer[happy]: Done! Looks great.
 //   reviewer[typing]: Contrast fails. Error state missing.
-//   END reviewer[look-up]: Rules end the argument. Taste comes after.   (the drawing is optional)
-//   - Pass/fail before taste.
-//   - Rank the rest. P0 blocks release.
 //
 // Cast folder: <cast>/<id>/avatar.png and one picture per pose (<pose>.png). A pose that isn't there
 // falls back to neutral.png, then to the first picture of that character, and the run says so.

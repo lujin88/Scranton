@@ -18,13 +18,9 @@ designer[happy]: Done! Looks great.
 reviewer[typing]: Contrast fails. Error state missing.
 designer[shrug]: It's subtle.
 reviewer[look-up]: Subtle is a blocker.
-END designer[happy]: Rules end the argument. Taste comes after.
-- Pass/fail before taste.
-- Rank the rest: P0 blocks release.
-- Decide "done" before you start.
 ```
 - 一行一幕：`角色[姿势]: 这一幕的话`。一句话 4–10 个词最好，长了停留时间自动变长（最长 4.6 秒）。
-- `END` 一页收尾：标题 + 最多 3 条，姿势可选。
+- 默认没有收尾页（Lu 12-16：「最后一页是不需要的」）。真要一页时才加 `END 角色[姿势]: 标题` 和下面最多 3 行 `- 要点`。
 
 ## 角色包（cast）
 
@@ -46,12 +42,11 @@ cast/
 3. Lu 认可的 Pick 3 #1 四格（`~/Scranton/data/approved/2026-12-13-linkedin-post-row8/keyframes.png`）：奶油纸底、上图下聊天卡、头像 + 粗体名字 + 一句话。
 
 学什么（都在 template.html 里，改它就改全部帖子）：
-- 聊天卡「弹」出来：从 86% 放大到略超 100% 再回落，约 0.4 秒（参考 1）。
-- 字一个词一个词出，整句 0.6 秒内出完，不打字机慢放（参考 1）。
+- 整个气泡（头像、名字、话）以中心为锚点，从 30% 放大到约 108% 再回弹到 100%，透明度 0→100%，约 0.55 秒；字跟着气泡一起出来，不单独打字（Lu 12-16，参考 1）。
 - 每幕画面只轻微推近 4%，不转场特效（参考 1：小反应）。
 - 顶部进度条 + 右下「1 / 5」，看的人知道这是几幕的故事（参考 2）。
 - 版式、颜色、字号固定：上图（780 高）下卡片，奶油底 #f7efe2（参考 3）。
-- 收尾页：一句结论 + 1–3 条，逐条弹出，角色在右下（参考 1：完成时才有大一点的动作）。
+
 
 ## 没验
 
