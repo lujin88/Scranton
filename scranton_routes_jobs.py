@@ -703,6 +703,10 @@ async def scranton_avatar_generate_status(jid: str):
     return JSONResponse(_sc_avgen.status(jid))
 
 
+# The name wrapper.py puts in its stop messages for each app (wrapper.py `_app_name`).
+_APP_WORD = {"claude": "Claude", "codex": "ChatGPT", "cursor": "Cursor", "gemini": "Antigravity"}
+
+
 def _sign_in_stopped(conns: list[dict], now: float) -> None:
     """'Connected' only means a sign-in is saved on this Mac, not that it still works (12-16: the card
     said Connected while all 15 Claude teammates had said "needs you to sign in again" since 07:04).
@@ -715,13 +719,17 @@ def _sign_in_stopped(conns: list[dict], now: float) -> None:
         who = {str(t).lower() for t in c.get("teammates") or []}
         if not who:
             continue
+        # Only this app's sign-in. 12-16 evening: review had been moved to ChatGPT on paper but its old
+        # Claude session kept saying "Claude needs you to sign in" every 30 minutes, and the ChatGPT
+        # card turned to "Sign-in expired" while ChatGPT was working fine.
+        bad = f"{_APP_WORD.get(c.get('id'), 'the app')} needs you to sign in again"
         last_ok, last_bad = 0.0, 0.0
         for m in msgs:
             s = str(m.get("sender") or "").lower()
             if s not in who:
                 continue
             ts = float(m.get("timestamp") or 0)
-            if "needs you to sign in again" in str(m.get("text") or ""):
+            if bad in str(m.get("text") or ""):
                 last_bad = max(last_bad, ts)
             elif not str(m.get("text") or "").startswith(("I stopped", f"{s} is online")):
                 last_ok = max(last_ok, ts)
