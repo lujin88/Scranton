@@ -455,6 +455,7 @@ def chat_send(
     if why_not:
         return why_not
     why_not = (_ref_first(sender, message, channel, image_path, file_path)
+               or _third_round_stop(sender, message, channel, image_path, file_path)
                or _lu_points_check(sender, message=message, channel=channel, image_path=image_path, file_path=file_path)
                or _video_needs_pass(sender, message, channel, image_path, file_path))
     if why_not:
@@ -2063,6 +2064,58 @@ def ref_card(sender: str, channel: str, row: str, refs: str = "", learn: str = "
         return "Error: " + err
     store.add(sender, f"行 {row} 参考卡（先学再做）：\n\n" + text.split("\n", 2)[-1].strip(), channel=channel)
     return "Saved and posted in the channel:\n" + text
+
+
+_SENT_BACK_RX = _re_mod.compile(r"视觉要改|不通过|没过|退回|不对|不行|重做|还是不|不满意|作废|不是这张|不是我要的")
+
+
+def _third_round_stop(sender: str, message: str, channel: str, image_path: str, file_path: str) -> str:
+    """Three times sent back since Lu last gave direction: stop, don't make a fourth (Lu, 12-15:
+    "我的设计稿总是在改，而且每次每稿都改好久". #linkedin-post 行 8 went to v16 over six days with
+    visual QA sending it back five times; the rule to stop at the third was only on the PM's card)."""
+    import scranton_refs
+    base = _re_mod.sub(r"-\d+$", "", str(sender or "").lower())
+    if base not in scranton_refs.MAKERS or channel.startswith("dm-"):
+        return ""
+    if not [p for p in (str(image_path or "") + "\n" + str(file_path or "")).splitlines()
+            if _re_mod.search(r"\.(png|jpe?g|webp|gif|mp4|mov|webm)\s*$", p.strip(), _re_mod.I)]:
+        return ""
+    rows = list(dict.fromkeys(_re_mod.findall(r"行\s*(\d{1,4})(?!\d)", str(message or "")[:300])))
+    if not rows:
+        return ""
+    try:
+        recent = store.get_recent(1500, channel=channel)
+    except Exception:
+        return ""
+    owner = _owner_name().lower()
+    for r in rows:
+        rx = _re_mod.compile(rf"行\s*{r}(?!\d)")
+        back = []
+        for m in recent:
+            text = str(m.get("text") or "")
+            if not rx.search(text[:300]):
+                continue
+            who = _re_mod.sub(r"-\d+$", "", str(m.get("sender") or "").lower())
+            said = _re_mod.sub(r"(?m)^>.*$", "", text)        # her quote of someone else is not her word
+            if who == owner:
+                # She picked an option or said how to do it — even with 「不对」 in it — that is direction:
+                # a fresh start. Only a bare 「不对」「重做」 with nothing to go on counts as sent back.
+                body = _re_mod.sub(r"@[\w-]+|行\s*\d+", "", said).strip(" ：:，,。.!！")
+                direction = (_re_mod.match(r"\s*(?:@[\w-]+\s*)*(?:行\s*\d+\s*[：:]?\s*)?[A-Da-d]\s*[：:]", said)
+                             or _re_mod.search(r"改成|换成|按照|照着|用|试试|应该|要|把|不要|加|去掉|放大|缩小|慢|快", body))
+                if _SENT_BACK_RX.search(said) and not direction:
+                    back.append(m.get("id"))
+                else:
+                    back = []          # she gave direction (chose, approved, said how): a fresh start
+            elif who == "visualqa" and _re_mod.search(r"视觉要改|不通过|没过", said):
+                back.append(m.get("id"))
+        if len(back) >= 3:
+            ids = "、".join(f"#{i}" for i in back[-3:])
+            return (f"Not sent. 行 {r} has been sent back {len(back)} times since Lu last gave direction ({ids}). "
+                    f"A fourth try of the same approach won't fix it. Stop, and tell @pm in one line what keeps failing; "
+                    f"@pm sends Lu the latest version and 2–3 different ways to do it (not smaller asks), each with a picture. "
+                    f"Go on when she has picked one.")
+    return ""
 
 
 def _ref_first(sender: str, message: str, channel: str, image_path: str, file_path: str) -> str:

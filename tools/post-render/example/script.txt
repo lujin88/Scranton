@@ -1,0 +1,7 @@
+SERIES: Pick 3 #1
+HANDLE: lujin.me
+CAST: designer = Designer agent, reviewer = Reviewer agent
+designer[happy]: Done! Looks great.
+reviewer[typing]: Contrast fails. Error state missing.
+designer[shrug]: It's subtle.
+reviewer[look-up]: Subtle is a blocker.
