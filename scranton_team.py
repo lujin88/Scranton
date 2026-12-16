@@ -365,6 +365,12 @@ def new_models() -> dict:
             seen[pid] = [m[0] for m in cur]
             changed = True
             continue
+        # Already the app's default (set here, or by hand elsewhere): nothing to offer (12-13: the card
+        # kept asking about GPT-6.3 Astra after it was the default), so it counts as seen.
+        default = provider_defaults().get(pid, "")
+        if default and default not in seen[pid] and any(m[0] == default for m in cur):
+            seen[pid] = sorted(set(seen[pid]) | {default})
+            changed = True
         fresh = [m for m in cur if m[0] not in set(seen[pid])]
         if fresh:
             out[pid] = {"name": PROVIDERS[pid]["name"], "models": fresh, "default": provider_defaults().get(pid, "")}
