@@ -455,7 +455,8 @@ def chat_send(
     if why_not:
         return why_not
     why_not = (_ref_first(sender, message, channel, image_path, file_path)
-               or _third_round_stop(sender, message, channel, image_path, file_path))
+               or _third_round_stop(sender, message, channel, image_path, file_path)
+               or _lu_points_check(sender, message=message, channel=channel, image_path=image_path, file_path=file_path))
     if why_not:
         return why_not
     why_not = (_low_lane_hold(sender, message, channel, reply_id)
@@ -1921,6 +1922,57 @@ def _row_brief_hint(sender, channel, message, image_path, file_path) -> str:
         return ""
 
 
+def _holds(channel: str) -> dict:
+    """maker → rows it holds (not live) in this channel, from the board."""
+    out: dict = {}
+    try:
+        for r in board_view(channel) if BOARD is not None else []:
+            if r.get("state") in ("live", "later"):
+                continue
+            who = str(r.get("who") or "").lower()
+            if who:
+                out.setdefault(who, set()).add(str(r.get("id")))
+    except Exception:
+        pass
+    return out
+
+
+def _lu_points_check(sender, channel, message, image_path, file_path) -> str:
+    """Every version answers each thing Lu said on the row since her last yes, by #id (12-16:
+    「感觉最近 Bug 有点多，总是在同一个问题上绕来绕去……我讲了很多遍，但东西并没有改」)."""
+    import scranton_refs, scranton_rowbrief
+    base = _re_mod.sub(r"-\d+$", "", str(sender or "").lower())
+    if base not in scranton_refs.MAKERS + ("dev", "webdev", "gemdev") or str(channel or "").startswith("dm-"):
+        return ""
+    pics = [p for p in (str(image_path or "") + "\n" + str(file_path or "")).splitlines()
+            if _re_mod.search(r"\.(png|jpe?g|webp|gif|mp4|mov|webm)\s*$", p.strip(), _re_mod.I)]
+    rows = sorted(set(scranton_rowbrief.ROW_RX.findall(scranton_rowbrief._own(message)[:300])))
+    if not pics or len(rows) != 1 or _re_mod.match(r"\s*无参考[：:]", str(message or "")):
+        return ""
+    # An older version coming back (12-16: 「经常性版本会把之前的版本再翻出来」): this hand-over names
+    # v N while a higher version of the row has already been shown in this channel.
+    mine = [int(v) for v in _re_mod.findall(r"(?<![\w.])v(\d{1,3})(?!\d)", scranton_rowbrief._own(message)[:300], _re_mod.I)]
+    if mine:
+        seen = 0
+        rx = _re_mod.compile(rf"行\s*{rows[0]}(?!\d)")
+        for m in _recent_messages():
+            if m.get("channel") != channel or not m.get("attachments") or not rx.search(str(m.get("text") or "")[:300]):
+                continue
+            seen = max([seen] + [int(v) for v in _re_mod.findall(r"(?<![\w.])v(\d{1,3})(?!\d)", str(m.get("text") or "")[:300], _re_mod.I)])
+        if seen and max(mine) < seen and not _re_mod.search(r"回到|退回到|恢复|go back|back to", str(message or ""), _re_mod.I):
+            return (f"Not sent. 行 {rows[0]} is already at v{seen} in this channel and this hand-over is v{max(mine)}. "
+                    f"Start from v{seen} (find it with row_brief or the channel), or, if Lu asked to go back, say so: "
+                    f"「回到 v{max(mine)}，因为 Lu #id …」.")
+    g = scranton_rowbrief.gather(_recent_messages(), channel, rows[0], _owner_name(), holds=_holds(channel))
+    missing = scranton_rowbrief.checklist_missing(message, scranton_rowbrief.open_points(g))
+    if not missing:
+        return ""
+    lines = "\n".join(f"- #{p['id']}: {p['text'].replace(chr(10), ' ')[:140]}" for p in missing)
+    return (f"Not sent. Lu said these on 行 {rows[0]} since she last approved it, and this hand-over doesn't answer them:\n{lines}\n"
+            f"Check each against your version, then send again with one line per point: "
+            f"「#id ✓ what you changed」 or 「#id ✗ why not (what you need)」. Fix the ✗ ones first if you can.")
+
+
 def row_brief(sender: str, channel: str, row: str, all: bool = False, ctx: Context | None = None) -> str:
     """Everything Lu said about one board row, oldest first, and who made its pictures (Lu, 12-12).
     Read it before you pick up a row someone else worked on, and before each new version: the next
@@ -1929,7 +1981,8 @@ def row_brief(sender: str, channel: str, row: str, all: bool = False, ctx: Conte
     if err:
         return err
     import scranton_rowbrief
-    g = scranton_rowbrief.gather(_recent_messages(), str(channel or "general"), str(row or ""), _owner_name())
+    g = scranton_rowbrief.gather(_recent_messages(), str(channel or "general"), str(row or ""), _owner_name(),
+                                 holds=_holds(str(channel or "general")))
     return scranton_rowbrief.brief_text(str(channel or "general"), str(row or ""), g, limit=200 if all else 12)
 
 

@@ -703,10 +703,41 @@ async def scranton_avatar_generate_status(jid: str):
     return JSONResponse(_sc_avgen.status(jid))
 
 
+def _sign_in_stopped(conns: list[dict], now: float) -> None:
+    """'Connected' only means a sign-in is saved on this Mac, not that it still works (12-16: the card
+    said Connected while all 15 Claude teammates had said "needs you to sign in again" since 07:04).
+    When an app's teammates said so in the last 3 hours and none of them has said anything else since,
+    the card says so instead."""
+    A = _app()
+    with A.store._lock:
+        msgs = list(A.store._messages[-3000:])
+    for c in conns:
+        who = {str(t).lower() for t in c.get("teammates") or []}
+        if not who:
+            continue
+        last_ok, last_bad = 0.0, 0.0
+        for m in msgs:
+            s = str(m.get("sender") or "").lower()
+            if s not in who:
+                continue
+            ts = float(m.get("timestamp") or 0)
+            if "needs you to sign in again" in str(m.get("text") or ""):
+                last_bad = max(last_bad, ts)
+            elif not str(m.get("text") or "").startswith(("I stopped", f"{s} is online")):
+                last_ok = max(last_ok, ts)
+        if last_bad > last_ok and now - last_bad < 3 * 3600:
+            c["connected"] = "expired"
+
+
 @router.get("/api/scranton/connections")
 async def scranton_connections():
     A = _app()
-    return JSONResponse(await asyncio.to_thread(_sc_team.connections, A.config))
+    conns = await asyncio.to_thread(_sc_team.connections, A.config)
+    try:
+        _sign_in_stopped(conns, time.time())
+    except Exception:
+        pass
+    return JSONResponse(conns)
 
 
 @router.post("/api/scranton/connections/{provider}/login")
