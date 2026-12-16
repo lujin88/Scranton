@@ -2022,7 +2022,12 @@ def _third_round_stop(sender: str, message: str, channel: str, image_path: str, 
             who = _re_mod.sub(r"-\d+$", "", str(m.get("sender") or "").lower())
             said = _re_mod.sub(r"(?m)^>.*$", "", text)        # her quote of someone else is not her word
             if who == owner:
-                if _SENT_BACK_RX.search(said):
+                # She picked an option or said how to do it — even with 「不对」 in it — that is direction:
+                # a fresh start. Only a bare 「不对」「重做」 with nothing to go on counts as sent back.
+                body = _re_mod.sub(r"@[\w-]+|行\s*\d+", "", said).strip(" ：:，,。.!！")
+                direction = (_re_mod.match(r"\s*(?:@[\w-]+\s*)*(?:行\s*\d+\s*[：:]?\s*)?[A-Da-d]\s*[：:]", said)
+                             or _re_mod.search(r"改成|换成|按照|照着|用|试试|应该|要|把|不要|加|去掉|放大|缩小|慢|快", body))
+                if _SENT_BACK_RX.search(said) and not direction:
                     back.append(m.get("id"))
                 else:
                     back = []          # she gave direction (chose, approved, said how): a fresh start
