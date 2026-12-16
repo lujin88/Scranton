@@ -881,8 +881,56 @@ def set_event_loop(loop):
     _event_loop = loop
 
 
+_ITEM_HEAD_RX = _re.compile(r"(?m)^\s*(?:(\d{1,2})\s*[.、/）)]|(\d{1,2})/\d{1,2}\b)")
+_ROW_REF_RX = _re.compile(r"#([\w-]+)\s*(?:的\s*)?行\s*(\d{1,4})(?!\d)")
+
+
+def _digest_target(answer: str, question: str) -> tuple[str, int] | None:
+    """Which project row her answer in a DM is about: "2C：…" → item 2 of the PM's list → "#linkedin-post
+    行 8". A one-item card needs no number. None when it can't be told for sure."""
+    said = _re.sub(r"(?m)^>.*$", "", str(answer or "")).strip()
+    said = _re.sub(r"^(?:@[\w-]+\s*)+", "", said)
+    m = _re.match(r"\s*(\d{1,2})\s*[A-Da-d]?\s*[：:.]", said)
+    q = str(question or "")
+    if m:
+        k = int(m.group(1))
+        heads = [(x.start(), int(x.group(1) or x.group(2))) for x in _ITEM_HEAD_RX.finditer(q)]
+        part = next((q[s:(heads[i + 1][0] if i + 1 < len(heads) else len(q))] for i, (s, n) in enumerate(heads) if n == k), "")
+        refs = _ROW_REF_RX.findall(part[:600])
+    else:
+        refs = _ROW_REF_RX.findall(q)
+    refs = list(dict.fromkeys(refs))
+    if len(refs) != 1:
+        return None
+    return refs[0][0], int(refs[0][1])
+
+
+def _sc_mirror_dm_answer(msg: dict) -> None:
+    """Her answer in a DM lands in that project's channel too (12-16: "经常出现我回复了，但 Scranton 那边
+    没有收到的情况……对方还反复问"). She answers the PM's 09:00/18:00 list and Activity cards in #dm-pm;
+    the PM relays, but makers and the PM's own later searches look in the project channel, find nothing,
+    and ask again (#32268 "频道记录里没有 activity 里的那条要求，这条没收到" — it was #32239)."""
+    try:
+        owner = str(room_settings.get("username") or "Lu").lower()
+        ch = str(msg.get("channel") or "")
+        if str(msg.get("sender") or "").lower() != owner or not ch.startswith("dm-") or msg.get("reply_to") is None:
+            return
+        parent = store.get_by_id(int(msg["reply_to"])) or {}
+        if str(parent.get("sender") or "").lower() in (owner, ""):
+            return
+        target = _digest_target(str(msg.get("text") or ""), str(parent.get("text") or ""))
+        if not target or target[0] == ch or target[0] not in (room_settings.get("channels") or []):
+            return
+        said = _re.sub(r"(?m)^>.*\n?", "", str(msg.get("text") or "")).strip()
+        store.add("Scranton", f"Lu 在 #{ch} 回了行 {target[1]}（#{msg.get('id')}，回 #{parent.get('id')}）：\n\n{said}",
+                  channel=target[0], metadata={"mirror_of": msg.get("id"), "mirror_by": owner})
+    except Exception:
+        log.exception("mirror of a DM answer failed")
+
+
 def _on_store_message(msg: dict):
     """Called from any thread when a message is added to the store."""
+    _sc_mirror_dm_answer(msg)
     if _event_loop is None:
         return
     try:
@@ -3388,7 +3436,8 @@ def _lu_answered(channel: str) -> dict[int, tuple[float, int]]:
     reply to the row's question. 12-11: rows she had already answered stayed on her list for days."""
     owner = str(room_settings.get("username") or "Lu").lower()
     with store._lock:
-        msgs = [m for m in store._messages[-6000:] if m.get("channel") == channel and str(m.get("sender") or "").lower() == owner]
+        msgs = [m for m in store._messages[-6000:] if m.get("channel") == channel and (str(m.get("sender") or "").lower() == owner
+                or str(((m.get("metadata") or {}).get("mirror_by")) or "").lower() == owner)]
     out: dict[int, tuple[float, int]] = {}
     for m in msgs[-800:]:
         ts, mid = float(m.get("timestamp") or 0), int(m.get("id") or 0)
