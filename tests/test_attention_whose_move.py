@@ -85,6 +85,33 @@ def test_stuck_on_the_team_is_not_on_her_list(monkeypatch):
     assert 9 not in got and 10 not in got and got[11] == "waiting_lu"
 
 
+def test_one_digest_answer_leaves_the_other_rows_on_activity(monkeypatch):
+    """12-17: answering item 2 of the 18:00 list hid item 1 from Activity (same dm-pm msg id)."""
+    now = time.time()
+    q = {"id": 32235, "sender": "pm", "channel": "dm-pm", "timestamp": now - 900,
+         "text": "@Lu 18:00 清单（2 件）\n1. #agent-monitor 行 9 坐下动效：\nA. 认可 B. 还要改\n"
+                 "2. #linkedin-post 行 8 Pick 3：\nA. 认可 B. 还要改 C. 其他"}
+    ans = {"id": 32239, "sender": "Lu", "channel": "dm-pm", "timestamp": now - 100, "reply_to": 32235,
+           "text": "@pm 2C：整个 bubble 从下往上"}
+    rows_by_ch = {
+        "agent-monitor": [{"id": 9, "state": "waiting_lu", "msg": 32235, "at": now - 900, "ask": "坐下动效"}],
+        "linkedin-post": [{"id": 8, "state": "waiting_lu", "msg": 32235, "at": now - 900, "ask": "Pick 3"}],
+    }
+    import app, mcp_bridge
+    monkeypatch.setattr(app, "store", _Store([q, ans]))
+    monkeypatch.setattr(app, "room_settings", {"username": "Lu", "channels": ["dm-pm", "agent-monitor", "linkedin-post"]})
+    monkeypatch.setattr(app, "_project_channels", lambda: ["agent-monitor", "linkedin-post"])
+    monkeypatch.setattr(app, "_paused_channels", lambda: set())
+    monkeypatch.setattr(app, "_sc_lessons", lambda: None)
+    monkeypatch.setattr(app, "_sc_checks", lambda: [])
+    monkeypatch.setattr(mcp_bridge, "BOARD", object())
+    monkeypatch.setattr(mcp_bridge, "board_view", lambda ch: [dict(r) for r in rows_by_ch[ch]])
+    body = json.loads(asyncio.run(app.scranton_attention()).body)
+    got = {(r["channel"], r["id"]): r["state"] for r in body["rows"]}
+    assert got[("agent-monitor", 9)] == "waiting_lu"          # item 1: she has not answered
+    assert ("linkedin-post", 8) not in got                    # item 2: 2C is her answer
+
+
 def test_unanswered_question_goes_to_the_pm_once(monkeypatch, tmp_path):
     import app, mcp_bridge
     now = time.time()

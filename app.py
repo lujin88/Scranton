@@ -3467,22 +3467,29 @@ def _lu_answered(channel: str) -> dict[int, tuple[float, int]]:
     return out
 
 
-def _lu_spoke_in_dm_after(q: dict | None) -> tuple[float, int]:
-    """When the row's question went to her in a 1-on-1 (the PM's 09:00/18:00 list in #dm-pm), anything
-    she writes there afterwards is her answer, reply or not (12-16 23:01: she wrote under the 18:00 list
-    "你这个不应该先做 research 吗？" as a new message; it wasn't a reply and didn't say 行 9, so row 9 stayed
-    on Activity as if she had never answered: "我刚刚已经回复过了，为什么它还在 Activity 里面？")."""
+def _lu_spoke_in_dm_after(q: dict | None, channel: str = "", row: int = 0) -> tuple[float, int]:
+    """When the row's question went to her in a 1-on-1 (the PM's 09:00/18:00 list in #dm-pm), a later
+    message of hers there is her answer — even when it is not a reply and doesn't say 行 N (12-16 23:01:
+    "你这个不应该先做 research 吗？" under a one-item list left row 9 on Activity).
+
+    Only the row that message maps to: "2C" on a 3-item list is item 2, not item 1. Board follow
+    already knew that (test_her_answer_under_the_list_in_dm_pm); Activity did not, so answering one
+    item hid the rest of the list."""
     if not q or not str(q.get("channel") or "").startswith("dm-"):
         return (0.0, 0)
     owner = str(room_settings.get("username") or "Lu").lower()
-    qt, ch = float(q.get("timestamp") or 0), q.get("channel")
+    qt, dm = float(q.get("timestamp") or 0), q.get("channel")
+    qtext = str(q.get("text") or "")
     with store._lock:
-        mine = [m for m in store._messages[-3000:] if m.get("channel") == ch
+        mine = [m for m in store._messages[-3000:] if m.get("channel") == dm
                 and str(m.get("sender") or "").lower() == owner and float(m.get("timestamp") or 0) > qt]
-    if not mine:
-        return (0.0, 0)
-    first = mine[0]
-    return (float(first.get("timestamp") or 0), int(first.get("id") or 0))
+    for m in mine:
+        target = _digest_target(str(m.get("text") or ""), qtext)
+        if not target:
+            continue
+        if (not channel or target[0] == channel) and (not row or target[1] == row):
+            return (float(m.get("timestamp") or 0), int(m.get("id") or 0))
+    return (0.0, 0)
 
 
 @app.get("/api/scranton/attention")
@@ -3520,7 +3527,7 @@ async def scranton_attention():
                     hers_since = max(float((q or {}).get("timestamp") or 0),
                                      float(r.get("updated") or r.get("at") or 0) if state != "waiting_lu" else 0.0)
                     ans = max(answered.get(int(r.get("id") or 0), (0.0, 0)), answered.get(-int(r.get("msg") or 0), (0.0, 0)),
-                              _lu_spoke_in_dm_after(q))
+                              _lu_spoke_in_dm_after(q, ch, int(r.get("id") or 0)))
                     if ans[0] and ans[0] >= hers_since:
                         continue          # she has answered; nothing new has been put to her since
                     r = dict(r, state="waiting_lu")

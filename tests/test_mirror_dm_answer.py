@@ -54,11 +54,28 @@ def test_new_message_under_a_dm_list_counts_as_her_answer(monkeypatch):
     st = _Store2(msgs)
     monkeypatch.setattr(app, "store", st)
     monkeypatch.setattr(app, "room_settings", {"username": "Lu", "channels": ["dm-pm", "agent-monitor"]})
-    assert app._lu_spoke_in_dm_after(q) == (2000.0, 32504)
+    assert app._lu_spoke_in_dm_after(q, "agent-monitor", 9) == (2000.0, 32504)
+    assert app._lu_spoke_in_dm_after(q) == (2000.0, 32504)                            # one-row card: still hers
     assert app._lu_spoke_in_dm_after(dict(q, channel="agent-monitor")) == (0.0, 0)   # project channels: by row, as before
-    assert app._lu_spoke_in_dm_after(dict(q, timestamp=3000.0)) == (0.0, 0)          # nothing from her since
+    assert app._lu_spoke_in_dm_after(dict(q, timestamp=3000.0), "agent-monitor", 9) == (0.0, 0)
     assert app._lu_spoke_in_dm_after(None) == (0.0, 0)
     # and it reaches the project channel, like a reply would
     app._sc_mirror_dm_answer(msgs[1])
     (sender, text, kw), = st.added
     assert kw["channel"] == "agent-monitor" and "行 9" in text and "#32504" in text
+
+
+def test_one_digest_item_does_not_answer_the_others(monkeypatch):
+    """12-17: 2C on the 18:00 list hid #agent-monitor 行 9 from Activity — any later DM counted."""
+    q = {"id": 32235, "sender": "pm", "channel": "dm-pm", "timestamp": 1000.0, "text": Q}
+    msgs = [q, {"id": 32239, "sender": "Lu", "channel": "dm-pm", "timestamp": 2000.0,
+                "reply_to": 32235, "text": "@pm 2C：整个 bubble 从下往上"}]
+    st = _Store2(msgs)
+    monkeypatch.setattr(app, "store", st)
+    monkeypatch.setattr(app, "room_settings", {"username": "Lu", "channels": ["dm-pm", "linkedin-post", "agent-monitor"]})
+    assert app._lu_spoke_in_dm_after(q, "linkedin-post", 8) == (2000.0, 32239)
+    assert app._lu_spoke_in_dm_after(q, "agent-monitor", 9) == (0.0, 0)
+    later = {"id": 32250, "sender": "Lu", "channel": "dm-pm", "timestamp": 3000.0, "text": "@pm 收到"}
+    st._messages.append(later)
+    assert app._lu_spoke_in_dm_after(q, "agent-monitor", 9) == (0.0, 0)
+    assert app._lu_spoke_in_dm_after(q, "linkedin-post", 8) == (2000.0, 32239)
