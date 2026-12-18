@@ -53,6 +53,37 @@ def test_open_points_and_checklist():
     assert [p["id"] for p in rb.open_points(g2)] == [4]        # motion holds two rows: #3 can't be placed
 
 
+def test_a_no_does_not_wipe_open_points():
+    """#49's gate: 不可以 contains 可以, 可以吗 is a question, A：还要改 is a reject.
+    Treating those as a yes emptied the checklist, so the next picture skipped 字要弹出来."""
+    now = time.time()
+    msgs = [
+        {"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 500, "text": "@motion 行 8：字要弹出来"},
+        {"id": 2, "sender": "Lu", "channel": "p", "timestamp": now - 400, "text": "@motion 行 8：不可以"},
+        {"id": 3, "sender": "Lu", "channel": "p", "timestamp": now - 300, "text": "@motion 行 8：可以吗"},
+        {"id": 4, "sender": "Lu", "channel": "p", "timestamp": now - 200, "text": "@motion 行 8：A：还要改"},
+    ]
+    g = rb.gather(msgs, "p", "8", "Lu", now=now)
+    assert [p["id"] for p in rb.open_points(g)] == [1, 2, 3, 4]
+    msgs.append({"id": 5, "sender": "Lu", "channel": "p", "timestamp": now - 100, "text": "@motion 行 8：可以，就这样"})
+    assert rb.open_points(rb.gather(msgs, "p", "8", "Lu", now=now)) == []
+
+
+def test_handover_still_held_after_a_no(monkeypatch):
+    import mcp_bridge
+    now = time.time()
+    msgs = [
+        {"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 500, "text": "@motion 行 8：字要弹出来"},
+        {"id": 2, "sender": "Lu", "channel": "p", "timestamp": now - 400, "text": "@motion 行 8：不可以"},
+    ]
+    monkeypatch.setattr(mcp_bridge, "_recent_messages", lambda n=4000: msgs)
+    monkeypatch.setattr(mcp_bridge, "_owner_name", lambda: "Lu")
+    monkeypatch.setattr(mcp_bridge, "_holds", lambda ch: {"motion": {"8"}})
+    err = mcp_bridge._lu_points_check("motion", "p", "@Lu 行 8 v4", "", "/x/v4.mp4")
+    assert err.startswith("Not sent.") and "#1" in err and "#2" in err
+    assert mcp_bridge._lu_points_check("motion", "p", "@Lu 行 8 v4\n#1 ✓ 字弹出\n#2 ✗ 等她说怎么改", "", "/x/v4.mp4") == ""
+
+
 def test_older_version_is_held(monkeypatch):
     import mcp_bridge
     msgs = [{"id": 1, "sender": "motion", "channel": "p", "text": "行 8 v16 原速", "attachments": [{"url": "/u/a.mp4"}]}]

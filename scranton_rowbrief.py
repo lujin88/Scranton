@@ -24,7 +24,6 @@ def _own(text: str) -> str:
     return "\n".join(l for l in str(text or "").splitlines() if not l.lstrip().startswith(">")).strip()
 
 
-APPROVED_RX = re.compile(r"可以|就这样|定稿|就这版|没问题|^\s*@?\w*\s*A[：:]")
 MENTION_RX = re.compile(r"@([\w-]+)")
 
 
@@ -107,10 +106,13 @@ def delivery_hint(sender: str, channel: str, message: str, has_pictures: bool, m
 
 def open_points(g: dict) -> list[dict]:
     """Her words on the row since she last approved a version on it (newest approval resets)."""
+    import scranton_approved
     out = []
     for s in g.get("said") or []:
-        if APPROVED_RX.search(s["text"]) and len(s["text"]) < 40:
-            out = []                               # "可以，就这样" / "A：…" — a fresh start
+        # Same yes as the approved shelf. A substring "可以" used to wipe the list on 不可以 /
+        # 可以吗 / "A：还要改", so the next hand-over skipped everything she had already said.
+        if len(s["text"]) < 40 and scranton_approved.is_approval(s["text"]):
+            out = []                               # "可以，就这样" / "A：可以" — a fresh start
         else:
             out.append(s)
     return out[-8:]
