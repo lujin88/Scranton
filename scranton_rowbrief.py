@@ -50,23 +50,28 @@ def gather(messages: list[dict], channel: str, row: str, owner: str, now: float 
         sender = str(m.get("sender") or "").lower()
         if sender == "scranton" and str(((m.get("metadata") or {}).get("mirror_by")) or "").lower() == owner:
             sender = owner                         # her answer in #dm-pm, mirrored here (#47)
-        own_rows = set(ROW_RX.findall(text))
-        if not own_rows and m.get("reply_to") is not None:
-            own_rows = set(row_of.get(m.get("reply_to"), set()))
+        own_text_rows = set(ROW_RX.findall(text))
+        parent_rows = set(row_of.get(m.get("reply_to"), set())) if m.get("reply_to") is not None else set()
+        own_rows = own_text_rows or parent_rows
         row_of[m.get("id")] = own_rows
-        names_row = own_rows == {row} or row in ROW_RX.findall(text)
+        # Uniquely this row (own text or inherited from a single-row parent). A list that names
+        # 行 8 and 行 12 is not uniquely either: a 可以 reply to it is not a yes on both.
+        names_row = own_rows == {row}
+        says_this = row in own_text_rows
         if names_row:
             roots.add(m.get("id"))                 # a reply to this message is about the row
             if m.get("reply_to") is not None:
                 roots.add(m.get("reply_to"))       # and so is the rest of its thread
         in_thread = m.get("reply_to") is not None and m.get("reply_to") in roots
+        # Parent names several rows, or a different row: this un-numbered reply is not about us.
+        thread_here = in_thread and not own_text_rows and (not parent_rows or parent_rows == {row})
         aimed = False
         if sender == owner and text and not ROW_RX.search(text) and m.get("reply_to") is None:
             to = {t.lower() for t in MENTION_RX.findall(text)} - {"pm", owner}
             aimed = len(to) == 1 and holds.get(next(iter(to)), set()) == {row}
-        if sender == owner and text and (names_row or aimed or (in_thread and not ROW_RX.search(text))):
+        if sender == owner and text and (says_this or names_row or aimed or thread_here):
             said.append({"id": m.get("id"), "at": float(m.get("timestamp") or 0), "text": text[:300]})
-        if names_row and m.get("attachments") and re.sub(r"-\d+$", "", sender) in MAKERS:
+        if (names_row or says_this) and m.get("attachments") and re.sub(r"-\d+$", "", sender) in MAKERS:
             if not makers or makers[-1] != sender:
                 makers.append(sender)
     return {"said": said, "makers": makers}

@@ -75,3 +75,38 @@ def test_replies_carry_the_row_up_the_thread():
     ]
     g = rb.gather(msgs, "p", "8", "Lu", now=now)
     assert [s["id"] for s in g["said"]] == [12, 13] and g["makers"] == ["motion"]
+
+
+def test_reply_to_a_multi_row_list_is_not_a_yes_on_every_row():
+    """A PM list names 行 8 and 行 12. She replies 可以 (no 行 — the reply UI picks the person,
+    not the row). That yes used to land on both rows and wipe 字要弹出来, so the next picture
+    for 行 8 skipped it."""
+    now = time.time()
+    msgs = [
+        {"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 500, "text": "@motion 行 8：字要弹出来"},
+        {"id": 2, "sender": "pm", "channel": "p", "timestamp": now - 400,
+         "text": "@Lu 这几行：\n行 8 v15\n行 12 v3"},
+        {"id": 3, "sender": "Lu", "channel": "p", "timestamp": now - 300, "reply_to": 2, "text": "可以，就这样"},
+    ]
+    g8 = rb.gather(msgs, "p", "8", "Lu", now=now)
+    g12 = rb.gather(msgs, "p", "12", "Lu", now=now)
+    assert [s["id"] for s in g8["said"]] == [1]
+    assert g12["said"] == []
+    assert [p["id"] for p in rb.open_points(g8)] == [1]
+
+
+def test_handover_still_held_after_yes_on_a_multi_row_list(monkeypatch):
+    import mcp_bridge
+    now = time.time()
+    msgs = [
+        {"id": 1, "sender": "Lu", "channel": "p", "timestamp": now - 500, "text": "@motion 行 8：字要弹出来"},
+        {"id": 2, "sender": "pm", "channel": "p", "timestamp": now - 400,
+         "text": "@Lu 这几行：\n行 8 v15\n行 12 v3"},
+        {"id": 3, "sender": "Lu", "channel": "p", "timestamp": now - 300, "reply_to": 2, "text": "可以，就这样"},
+    ]
+    monkeypatch.setattr(mcp_bridge, "_recent_messages", lambda n=4000: msgs)
+    monkeypatch.setattr(mcp_bridge, "_owner_name", lambda: "Lu")
+    monkeypatch.setattr(mcp_bridge, "_holds", lambda ch: {"motion": {"8"}})
+    err = mcp_bridge._lu_points_check("motion", "p", "@Lu 行 8 v16", "", "/x/v16.mp4")
+    assert err.startswith("Not sent.") and "#1" in err and "字要弹出来" in err
+    assert mcp_bridge._lu_points_check("motion", "p", "@Lu 行 8 v16\n#1 ✓ 字弹出", "", "/x/v16.mp4") == ""
