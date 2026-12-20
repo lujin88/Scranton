@@ -4,8 +4,8 @@ Seen in #linkedin-post 12-11: a nudge woke visual2 on a paused row, it couldn't 
 and posted the 12-08 v2 that Lu had already turned down (#30612 「不是这张」); visual and visual2
 posted the same v10 a minute apart; motion re-attached the four v6 frames visual had just posted.
 
-Every picture is known by its bytes (sha256 of the uploaded file), so a copy under another name is
-still the same picture. Before a teammate sends pictures:
+Every file is known by its bytes (sha256 of the uploaded file), so a copy under another name is
+still the same file. Before a teammate sends pictures or video:
 - one Lu turned down is refused (only she can bring it back),
 - one already posted in this channel in the last 2 hours is refused: link the earlier message.
 """
@@ -22,7 +22,9 @@ ROOT = Path(__file__).parent
 CACHE = ROOT / "data" / "upload-sha.json"
 NO_RX = re.compile(r"不是这张|不是这个|不对|不要这|作废|搞笑|重做|不喜欢|太丑|退回|不满意|别用这|换掉")
 ROW_RX = re.compile(r"行\s*(\d{1,4})")
-IMG_RX = re.compile(r"\.(png|jpe?g|webp|gif)$", re.I)
+# Stills and the clips that reach Lu (12-16 _video_needs_pass). mp4/webm were left out, so a
+# clip she had turned down came back on its old 「视觉通过 <sha>」.
+IMG_RX = re.compile(r"\.(png|jpe?g|webp|gif|mp4|mov|webm|m4v)$", re.I)
 DUP_WINDOW = 2 * 3600
 LOOKBACK = 14 * 86400
 
@@ -133,12 +135,12 @@ def check(sender: str, channel: str, paths: list[str], messages: list[dict], own
     for p, s in mine:
         if s in rejected:
             r = rejected[s]
-            return (f"Not sent: {Path(p).name} is a picture Lu turned down (#{r.get('id')}: "
+            return (f"Not sent: {Path(p).name} is a file Lu turned down (#{r.get('id')}: "
                     f"「{str(r.get('text') or '')[:40]}」). Start from the newest version she hasn't rejected; "
                     "ask @pm which one if you can't find it. Don't send an older file because the newest is missing.")
     for p, s in mine:
         m = posted.get(s)
         if m and now - float(m.get("timestamp") or 0) < DUP_WINDOW:
             return (f"Not sent: {Path(p).name} is already in #{channel} as #{m.get('id')} ({m.get('sender')}). "
-                    f"Point to #{m.get('id')} instead of posting the same picture again.")
+                    f"Point to #{m.get('id')} instead of posting the same file again.")
     return ""

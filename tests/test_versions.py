@@ -51,6 +51,33 @@ def test_same_picture_twice_within_two_hours(tmp_path, monkeypatch):
     assert sv.check("visual", "p", ["/nope.txt"], msgs, "Lu", up, now) == ""
 
 
+def test_turned_down_video_is_refused_even_with_a_qa_pass(tmp_path, monkeypatch):
+    """12-16 put videos on the path to Lu (sha pass + frame sheets) but the 12-12 backwards
+    check only hashed stills. Same bytes after 「不是这张」 reached her again: the QA pass for
+    that exact file was still in the channel, so _video_needs_pass let it through."""
+    monkeypatch.setattr(sv, "CACHE", tmp_path / "sha.json")
+    up = tmp_path / "uploads"; up.mkdir()
+    (up / "L4c.mp4").write_bytes(b"raccoon-export")
+    work = tmp_path / "work"; work.mkdir()
+    (work / "L4c-again.mp4").write_bytes(b"raccoon-export")   # same clip, new name
+    (work / "L5.mp4").write_bytes(b"new-export")
+    now = time.time()
+    msgs = [
+        {"id": 1, "channel": "p", "sender": "motion", "timestamp": now - 5000,
+         "text": "行 9 v4", "attachments": [{"url": "/uploads/L4c.mp4"}]},
+        {"id": 2, "channel": "p", "sender": "visualqa", "timestamp": now - 4800,
+         "text": "行 9\n视觉通过 e826983efc3fc126"},
+        {"id": 3, "channel": "p", "sender": "Lu", "timestamp": now - 4700, "reply_to": 1, "text": "不是这张"},
+    ]
+    err = sv.check("motion", "p", [str(work / "L4c-again.mp4")], msgs, "Lu", up, now)
+    assert "turned down" in err and "#3" in err
+    assert sv.check("motion", "p", [str(work / "L5.mp4")], msgs, "Lu", up, now) == ""
+    # same clip twice in two hours, even without a no
+    msgs2 = [{"id": 9, "channel": "p", "sender": "motion", "timestamp": now - 600,
+              "text": "v4", "attachments": [{"url": "/uploads/L4c.mp4"}]}]
+    assert "already in #p as #9" in sv.check("visual2", "p", [str(work / "L4c-again.mp4")], msgs2, "Lu", up, now)
+
+
 def test_quoted_words_are_not_her_no(tmp_path, monkeypatch):
     up, work = _setup(tmp_path, monkeypatch)
     now = time.time()
