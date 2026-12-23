@@ -36,6 +36,7 @@ COLS, ROWS = 4, 4                         # 16 frames a sheet
 MAX_FRAMES = 1200                         # 60 s at 20 fps; longer is not a hand-over clip
 SHA_RX = re.compile(r"(?<![0-9a-f])([0-9a-f]{12,64})(?![0-9a-f])")
 PASS_RX = re.compile(r"视觉通过")
+FAIL_RX = re.compile(r"视觉要改|不通过|没过")
 
 
 def is_video(path: str) -> bool:
@@ -147,18 +148,29 @@ def record(sha_prefix: str) -> dict | None:
 
 
 def passed_shas(messages: list[dict], channel: str, qa_names=("visualqa",)) -> set[str]:
-    """12-character sha prefixes visual QA has passed in this channel (a line with 「视觉通过 <sha>」)."""
-    out = set()
+    """12-character sha prefixes visual QA currently passes in this channel.
+
+    「视觉通过 <sha>」 sets a pass; a later 「视觉要改」/「不通过」/「没过」 on that sha takes it
+    back. Last visual-QA verdict wins, so they can look again without a re-export.
+    Quoted lines (leading >) are not their word."""
+    verdict: dict[str, bool] = {}
     for m in messages:
         if m.get("channel") != channel:
             continue
         base = re.sub(r"-\d+$", "", str(m.get("sender") or "").lower())
         if base not in qa_names:
             continue
-        for line in str(m.get("text") or "").splitlines():
-            if PASS_RX.search(line):
-                out.update(s[:12] for s in SHA_RX.findall(line.lower()))
-    return out
+        said = re.sub(r"(?m)^>.*$", "", str(m.get("text") or ""))
+        msg_shas = [s[:12] for s in SHA_RX.findall(said.lower())]
+        for line in said.splitlines():
+            line_shas = [s[:12] for s in SHA_RX.findall(line.lower())]
+            if FAIL_RX.search(line):
+                for s in line_shas or msg_shas:
+                    verdict[s] = False
+            elif PASS_RX.search(line):
+                for s in line_shas:
+                    verdict[s] = True
+    return {s for s, ok in verdict.items() if ok}
 
 
 def text(rec: dict) -> str:

@@ -2168,8 +2168,8 @@ def _video_needs_pass(sender: str, message: str, channel: str, image_path: str, 
 
     Row 9 reached her twice with dissolves and a swapped drawing QA had not seen, and older exports
     kept coming back. QA's pass line carries the file's sha256 (「视觉通过 <12 位 sha>」) and QA has made
-    frame sheets of that file (frame_sheets), so a re-export, or a file nobody looked at frame by
-    frame, can't go through on an old 「通过」."""
+    frame sheets of that file (frame_sheets), so a re-export, a later 视觉要改 on that sha, or a
+    file nobody looked at frame by frame, can't go through on an old 「通过」."""
     import scranton_motioncheck as mc
     owner = _owner_name()
     base = _re_mod.sub(r"-\d+$", "", str(sender or "").lower())
@@ -2194,7 +2194,7 @@ def _video_needs_pass(sender: str, message: str, channel: str, image_path: str, 
         if sha not in passed:
             return (f"Not sent. {name} (sha {sha}) has no visual QA pass for this exact file. Send it to @visualqa first: "
                     f"they run frame_sheets on it, look at every frame, and pass it with a line 「视觉通过 {sha}」. "
-                    f"If you exported again after a pass, the old pass doesn't cover the new file. "
+                    f"If you exported again after a pass, or they later wrote 视觉要改 on this sha, the old pass doesn't count. "
                     f"Only if {owner} asked to see it before QA, start the message with 「未验：<why>」.")
         if mc.record(sha) is None:
             return (f"Not sent. Visual QA passed {name} (sha {sha}) without frame sheets of that file. "
@@ -2208,7 +2208,8 @@ def frame_sheets(sender: str, path: str, ctx: Context | None = None) -> str:
     before you pass it. Check each frame: one whole, opaque character (no two drawings overlapping
     half transparent), size and facing continuous from the frame before, feet and hands doing the work
     when something moves. Pass with a line 「视觉通过 <sha>」 (the 12-character sha below); a video only
-    reaches Lu with that line on that exact file. If it fails, attach the sheet that shows the frames."""
+    reaches Lu with that line on that exact file. If it fails, write 「视觉要改 <sha>」 and attach the
+    sheet that shows the frames — a later fail retracts the pass on that sha."""
     sender, err = _resolve_tool_identity(sender, ctx, field_name="sender", required=True)
     if err:
         return err
@@ -2223,7 +2224,8 @@ def frame_sheets(sender: str, path: str, ctx: Context | None = None) -> str:
     except Exception as e:  # noqa: BLE001
         return f"Error: {e}"
     return (mc.text(rec) + "\nLook at every sheet (Read each path), then pass or fail:\n" + "\n".join(rec["sheets"])
-            + f"\nPass line: 视觉通过 {rec['sha256'][:12]}")
+            + f"\nPass line: 视觉通过 {rec['sha256'][:12]}"
+            + f"\nFail line: 视觉要改 {rec['sha256'][:12]}")
 
 
 _ALL_TOOLS = [

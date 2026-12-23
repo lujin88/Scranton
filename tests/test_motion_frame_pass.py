@@ -30,6 +30,23 @@ def test_passed_shas_reads_only_visualqa_pass_lines():
     assert mc.passed_shas(msgs, "p") == {"e826983efc3f", "ae435b5ebafb"}
 
 
+def test_a_later_fail_retracts_the_pass():
+    sha = "e826983efc3f"
+    msgs = [
+        {"channel": "p", "sender": "visualqa", "text": f"行 9\n视觉通过 {sha}"},
+        {"channel": "p", "sender": "visualqa", "text": f"> 视觉通过 {sha}\n行 9 视觉要改 {sha}"},
+    ]
+    assert sha not in mc.passed_shas(msgs, "p")
+    msgs.append({"channel": "p", "sender": "visualqa", "text": f"视觉通过 {sha}"})
+    assert sha in mc.passed_shas(msgs, "p")
+    # fail line names the row; sha is on the sheets line they pasted
+    msgs2 = [
+        {"channel": "p", "sender": "visualqa", "text": f"视觉通过 {sha}"},
+        {"channel": "p", "sender": "visualqa", "text": f"行 9 视觉要改\nL4c.mp4 sha {sha}：120 帧"},
+    ]
+    assert sha not in mc.passed_shas(msgs2, "p")
+
+
 @pytest.fixture
 def gate(tmp_path, monkeypatch):
     import mcp_bridge
@@ -60,6 +77,16 @@ def test_video_to_lu_needs_a_pass_on_that_file(gate):
     assert check("motion", "@Lu 行 9", "p", str(video), "") == ""
     # re-exported after the pass: the old pass does not cover the new bytes
     video.write_bytes(b"second export")
+    assert "no visual QA pass" in check("motion", "@Lu 行 9", "p", str(video), "")
+
+
+def test_video_to_lu_blocked_after_qa_fails_the_same_file(gate):
+    check, msgs, video = gate
+    sha = mc.sha256(video)
+    _fake_record(sha)
+    msgs.append({"channel": "p", "sender": "visualqa", "text": f"行 9\n视觉通过 {sha[:12]}"})
+    assert check("motion", "@Lu 行 9", "p", str(video), "") == ""
+    msgs.append({"channel": "p", "sender": "visualqa", "text": f"行 9 视觉要改 {sha[:12]}"})
     assert "no visual QA pass" in check("motion", "@Lu 行 9", "p", str(video), "")
 
 
